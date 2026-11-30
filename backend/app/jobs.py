@@ -18,7 +18,7 @@ from app.config import Settings
 from app.db import DB
 from app.live import CUSTOMER, SELLER, DiarizedRefiner, LiveStore, SpeakerLabeler, label_model
 from app.stt.base import ProviderUnavailable, Segment, Transcript
-from app.stt.nonspeech import SPECIAL
+from app.stt.nonspeech import SPECIAL, assess_conversation
 from app.util import normalize_fa_text
 
 log = logging.getLogger(__name__)
@@ -99,8 +99,18 @@ class Pipeline:
             for s in tr.segments:
                 s.text = normalize_fa_text(s.text)
             tr.segments = [s for s in tr.segments if s.text]
-            self.db.save_transcript(aid, tr.provider, tr.to_json(), {"speech_ratio": info.speech_ratio, "rms": info.rms})
+            gate = assess_conversation(tr.segments, info.duration) if os.environ.get("IVR_GATE", "1") != "0" else None
+            if gate and not gate["has_conversation"]:  # تلفن گویا/موسیقی: برچسب درست در چت و بدون ارسال به مدل زبانی
+                for s, k in zip(tr.segments, gate["kinds"]):
+                    if k in SPECIAL:
+                        s.speaker = k
+            self.db.save_transcript(aid, tr.provider, tr.to_json(), {"speech_ratio": info.speech_ratio, "rms": info.rms,
+                                                                     **({"gate": {k: v for k, v in gate.items() if k != "kinds"}} if gate else {})})
             self.db.log_usage(aid, "stt", tr.provider, secs=info.duration, cost=0.0 if self.settings.stt_provider == "groq" else info.duration / 3600 * 0.10 if self.settings.stt_provider == "grok" else info.duration / 60 * COST["stt_per_min"])
+            if gate and not gate["has_conversation"]:
+                log.info("analysis %s skipped by IVR gate: words=%s ivr_ratio=%s", aid, gate["human_words"], gate["ivr_ratio"])
+                self._close_no_conversation(aid, gate["reason"])
+                return
             text = " ".join(s.text for s in tr.segments)
             if pp.looks_like_voicemail(info.duration, len({s.speaker for s in tr.segments if s.speaker and s.speaker not in SPECIAL}), text):
                 self._close_no_conversation(aid, "پیغام‌گیر/صندوق صوتی تشخیص داده شد.")
