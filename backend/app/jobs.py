@@ -36,8 +36,15 @@ class PipelineError(Exception):
 COST = {"stt_per_min": 0.006, "llm_in_per_m": 3.0, "llm_out_per_m": 15.0}
 
 
-def estimate_llm_cost(tin: int, tout: int) -> float:
-    return tin / 1e6 * COST["llm_in_per_m"] + tout / 1e6 * COST["llm_out_per_m"]
+def estimate_llm_cost(tin: int, tout: int, provider: str = "anthropic") -> float:
+    """قیمت دلاری هر میلیون توکن از LLM_PRICE_IN/LLM_PRICE_OUT؛ پیش‌فرض: Anthropic، DeepSeek Flash (برای deepseek/گپ‌جی‌پی‌تی)، بقیه رایگان."""
+    dflt = {"anthropic": (COST["llm_in_per_m"], COST["llm_out_per_m"]), "deepseek": (0.15, 0.60)}.get(provider, (0.0, 0.0))
+    try:
+        pin = float(os.environ.get("LLM_PRICE_IN") or dflt[0])
+        pout = float(os.environ.get("LLM_PRICE_OUT") or dflt[1])
+    except ValueError:
+        pin, pout = dflt
+    return tin / 1e6 * pin + tout / 1e6 * pout
 
 
 def guess_roles(segments: list[Segment]) -> str | None:
@@ -78,7 +85,7 @@ class Pipeline:
             if self.db.spend_today() >= self.settings.daily_budget_usd:
                 raise PipelineError("budget_exceeded", "سقف بودجه‌ی روزانه پر شده است")
             a = self.db.get(aid)
-            self.set_status(aid, "preprocessing")
+            self.set_status(aid, "preprocessing", error_code=None, error_message=None)  # خطای اجرای قبلی پاک شود
             proc = str(Path(raw_path).with_suffix(".proc.wav"))
             await asyncio.wait_for(asyncio.to_thread(pp.preprocess, raw_path, proc), STAGE_TIMEOUT["preprocessing"])
             info = await asyncio.to_thread(pp.analyze_wav, proc)
@@ -109,9 +116,10 @@ class Pipeline:
             self.set_status(aid, "failed", error_code=e.code, error_message=e.message)
         except ProviderUnavailable as e:
             self.set_status(aid, "failed", error_code="stt_unavailable", error_message=str(e))
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             log.exception("pipeline failed for analysis %s", aid)  # بدون محتوای مکالمه
-            self.set_status(aid, "failed", error_code="internal", error_message="خطای داخلی در پردازش. دوباره تلاش کنید.")
+            self.set_status(aid, "failed", error_code="internal",
+                            error_message=f"خطای داخلی در پردازش ({type(e).__name__})؛ جزئیات در لاگ سرور.")
         finally:
             self._cleanup_audio(aid, raw_path)
 
@@ -166,18 +174,26 @@ class Pipeline:
 
     async def analyze_transcript(self, aid: int, tr: Transcript, seller_speaker: str | None = None) -> None:
         a = self.db.get(aid)
-        self.set_status(aid, "analyzing")
+        self.set_status(aid, "analyzing", error_code=None, error_message=None)
         seller = seller_speaker or guess_roles(tr.segments)
         meta = {"call_datetime": a["call_datetime"], "duration_seconds": a["real_duration"], "direction": a["direction"],
                 "seller_name": a["seller_name"]}
-        out = await asyncio.wait_for(self.analyzer.analyze(tr, meta, seller_speaker=seller), STAGE_TIMEOUT["analyzing"])
+        self.analyzer.last_usage = {}
+        try:
+            out = await asyncio.wait_for(self.analyzer.analyze(tr, meta, seller_speaker=seller), STAGE_TIMEOUT["analyzing"])
+        except BaseException:
+            u = getattr(self.analyzer, "last_usage", None) or {}
+            if u.get("tokens_in") or u.get("tokens_out"):  # توکن‌های مصرف‌شده‌ی تحلیل ناموفق هم در بودجه حساب شوند
+                self.db.log_usage(aid, "analysis", self.analyzer.model, u["tokens_in"], u["tokens_out"],
+                                  cost=estimate_llm_cost(u["tokens_in"], u["tokens_out"], self.settings.llm_provider))
+            raise
         sps = {x.speaker for x in tr.segments if x.speaker and x.speaker not in SPECIAL}
         if seller in sps:  # گوینده‌ها را خودمان برچسب زده‌ایم؛ نقش‌ها را مدل نمی‌تواند خلاف آن گزارش کند
             p = out.result.setdefault("participants", {})
             p["seller_speaker"], p["customer_speaker"] = seller, next((x for x in sorted(sps) if x != seller), None)
         u = out.usage
         self.db.log_usage(aid, "analysis", self.analyzer.model, u["tokens_in"], u["tokens_out"],
-                          cost=0.0 if self.settings.llm_provider != "anthropic" else estimate_llm_cost(u["tokens_in"], u["tokens_out"]))
+                          cost=estimate_llm_cost(u["tokens_in"], u["tokens_out"], self.settings.llm_provider))
         score = out.result["overall"].get("score")
         pct = percentile_rank(score, self.db.scores_population(a["seller_ext"]) + [score]) if score is not None else None
         self.db.save_result(aid, out.result, out.prompt_version, pct)

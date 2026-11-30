@@ -52,10 +52,10 @@ def verify_evidence(result: dict, transcript_text: str, threshold: float = 0.85)
 
     for c in result.get("criteria", []):
         mark(c.get("evidence"))
-    cs = result.get("customer_status", {})
+    cs = result.get("customer_status") or {}
     mark(cs.get("buying_signals"))
     mark(cs.get("objections"))
-    mark(result.get("seller_performance", {}).get("compliance_flags"))
+    mark((result.get("seller_performance") or {}).get("compliance_flags"))
     if unverified:
         result.setdefault("warnings", []).append(
             f"{unverified} از {total} نقل‌قول در ترنسکریپت یافت نشد و «تأییدنشده» علامت خورد.")
@@ -64,9 +64,12 @@ def verify_evidence(result: dict, transcript_text: str, threshold: float = 0.85)
 
 def drop_unverified_compliance(result: dict) -> dict:
     """تخلف بدون شاهد معتبر نباید جریمه‌ی خودکار بسازد."""
-    sp = result.get("seller_performance", {})
-    kept = [f for f in sp.get("compliance_flags", []) if f.get("verified", False)]
-    dropped = len(sp.get("compliance_flags", [])) - len(kept)
+    sp = result.get("seller_performance")
+    if not isinstance(sp, dict):
+        sp = result["seller_performance"] = {}
+    flags = sp.get("compliance_flags") or []
+    kept = [f for f in flags if isinstance(f, dict) and f.get("verified", False)]
+    dropped = len(flags) - len(kept)
     sp["compliance_flags"] = kept
     if dropped:
         result.setdefault("warnings", []).append(

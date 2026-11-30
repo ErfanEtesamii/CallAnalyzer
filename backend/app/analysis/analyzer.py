@@ -9,6 +9,7 @@ from typing import Any, Protocol
 from pydantic import ValidationError
 
 from app.analysis import prompts
+from app.analysis.errors import LLMError
 from app.analysis.metrics import compute_metrics, format_transcript
 from app.analysis.redact import redact
 from app.analysis.rubric_loader import Rubric
@@ -55,6 +56,99 @@ class AnalysisOutput:
     prompt_version: str
 
 
+# کلیدهایی که null در آن‌ها معنا دارد؛ بقیه‌ی nullها حذف می‌شوند تا مقدار پیش‌فرض بگیرند
+_NULL_OK = {"call_type", "reason", "score", "customer_status", "verified"}
+
+
+def _drop_nulls(o: Any) -> Any:
+    if isinstance(o, dict):
+        return {k: _drop_nulls(v) for k, v in o.items() if v is not None or k in _NULL_OK}
+    if isinstance(o, list):
+        return [_drop_nulls(v) for v in o if v is not None]
+    return o
+
+
+def _clamp(v: Any, lo: float, hi: float) -> Any:
+    try:
+        return min(hi, max(lo, float(v)))
+    except (TypeError, ValueError):
+        return None
+
+
+def sanitize_output(raw: Any, rubric: Rubric) -> dict:
+    """خطاهای رایج قالبی مدل‌ها (null، enum ناشناخته، عدد خارج از بازه، شواهد به‌شکل رشته) را پیش از اعتبارسنجی اصلاح می‌کند."""
+    if not isinstance(raw, dict):
+        return raw
+    r = _drop_nulls(raw)
+    for k in ("participants", "sales_process", "overall", "lead_info", "seller_performance", "next_best_action", "coaching"):
+        if k in r and not isinstance(r[k], dict):
+            r.pop(k)
+    cv = r.get("call_validity")
+    if not isinstance(cv, dict):
+        cv = r["call_validity"] = {"is_analyzable": False, "reason": "خروجی مدل وضعیت تماس را مشخص نکرد."}
+    if not isinstance(cv.get("is_analyzable"), bool):
+        cv["is_analyzable"] = str(cv.get("is_analyzable", "")).strip().lower() in {"true", "1", "yes"}
+    if cv.get("call_type") is not None and cv["call_type"] not in rubric.ids("call_type_ids"):
+        cv["call_type"] = "other" if cv["is_analyzable"] else None
+    if "role_assignment_confidence" in cv:
+        cv["role_assignment_confidence"] = _clamp(cv["role_assignment_confidence"], 0, 1)
+        if cv["role_assignment_confidence"] is None:
+            cv.pop("role_assignment_confidence")
+    for k in ("conversation_type", "transcript_quality", "reason"):
+        if k in cv and cv[k] is not None and not isinstance(cv[k], str):
+            cv[k] = str(cv[k])
+    cs = r.get("customer_status")
+    if cs is not None:
+        if not isinstance(cs, dict):
+            r["customer_status"] = None
+        else:
+            if cs.get("stage") not in rubric.ids("customer_stage_ids"):
+                if cv["is_analyzable"]:
+                    r["customer_status"] = None
+                else:
+                    cs["stage"] = "no_conversation"
+            if r["customer_status"] is not None and "interest_level" in cs:
+                cs["interest_level"] = _clamp(cs["interest_level"], 0, 10) or 0
+            for k in ("buying_signals", "objections"):
+                if r["customer_status"] is not None and k in cs:
+                    cs[k] = [x if isinstance(x, dict) else {"text": str(x)} for x in cs[k]] if isinstance(cs[k], list) else []
+    if "overall" in r and "confidence" in r["overall"]:
+        r["overall"]["confidence"] = _clamp(r["overall"]["confidence"], 0, 1) or 0.5
+    ids, seen, crit = {c["id"] for c in rubric.criteria}, set(), []
+    for c in r.get("criteria") or []:
+        if not isinstance(c, dict) or c.get("id") not in ids or c["id"] in seen:
+            continue  # معیار ناشناخته/تکراری کل تحلیل را باطل نمی‌کند
+        seen.add(c["id"])
+        if c.get("score") is not None:
+            c["score"] = _clamp(c["score"], 0, 10)
+        if "confidence" in c:
+            c["confidence"] = _clamp(c["confidence"], 0, 1) or 0.5
+        if "applicable" in c and not isinstance(c["applicable"], bool):
+            c["applicable"] = str(c["applicable"]).strip().lower() in {"true", "1", "yes"}
+        ev = c.get("evidence")
+        if ev is not None:
+            ev = ev if isinstance(ev, list) else [ev]
+            c["evidence"] = [e if isinstance(e, dict) else {"quote": str(e)} for e in ev]
+            for e in c["evidence"]:
+                for k in ("timestamp", "speaker", "quote"):
+                    if k in e and not isinstance(e[k], str):
+                        e[k] = str(e[k])
+        for k in ("name", "reasoning", "improvement", "better_phrase_example"):
+            if k in c and not isinstance(c[k], str):
+                c[k] = str(c[k])
+        crit.append(c)
+    r["criteria"] = crit
+    if "warnings" in r:
+        r["warnings"] = [str(w) for w in r["warnings"]] if isinstance(r["warnings"], list) else [str(r["warnings"])]
+    if "summary" in r and not isinstance(r["summary"], str):
+        r["summary"] = str(r["summary"])
+    return r
+
+
+def _field_list(e: ValidationError) -> str:
+    return "، ".join(sorted({".".join(str(x) for x in d["loc"][:2]) for d in e.errors()}))[:200]
+
+
 def resolve_roles(result: dict) -> tuple[str | None, str | None]:
     p = result.get("participants") or {}
     return p.get("seller_speaker"), p.get("customer_speaker")
@@ -66,6 +160,7 @@ class Analyzer:
         self.Result = build_result_model(rubric)
         self.tool = tool_schema(rubric)
         self.system = prompts.build_system_blocks(rubric)
+        self.last_usage: dict = {}
 
     async def analyze(self, transcript: Transcript, meta: dict, *, seller_speaker: str | None = None,
                       call_type_hint: str | None = None) -> AnalysisOutput:
@@ -79,7 +174,9 @@ class Analyzer:
         usage_total = {"tokens_in": 0, "tokens_out": 0, "cache_read": 0, "cache_write": 0}
         raw: dict = {}
         err: str | None = None
+        bad_fields = ""
         model_obj = None
+        self.last_usage = usage_total  # حتی در صورت شکست، هزینه‌ی مصرف‌شده ثبت می‌شود
         for attempt in range(2):  # یک بار retry با پیام خطا
             msg = user if err is None else f"{user}\n\n<validation_error>خروجی قبلی نامعتبر بود: {err}\nاصلاح کن.</validation_error>"
             raw, usage = await self.llm.call_tool(system=self.system, user=msg, tool=self.tool,
@@ -87,13 +184,13 @@ class Analyzer:
             for k in usage_total:
                 usage_total[k] += usage.get(k, 0)
             try:
-                model_obj = self.Result.model_validate(raw)
+                model_obj = self.Result.model_validate(sanitize_output(raw, self.rubric))
                 break
             except ValidationError as e:
-                err = str(e)[:600]
-                log.warning("schema validation failed (attempt %d)", attempt + 1)
+                err, bad_fields = str(e)[:600], _field_list(e)
+                log.warning("schema validation failed (attempt %d): %s", attempt + 1, bad_fields)
         if model_obj is None:
-            raise ValueError("خروجی تحلیل معتبر نبود")
+            raise LLMError("llm_bad_output", f"خروجی مدل زبانی با قالب تحلیل جور نبود (فیلدها: {bad_fields}).")
         result = model_obj.model_dump(mode="json")
         return AnalysisOutput(self.finalize(result, plain_for_verify, metrics), usage_total, prompts.PROMPT_VERSION)
 
@@ -115,7 +212,7 @@ class Analyzer:
             c["max_score"] = 10
             if c["applicable"] and c["score"] is None:
                 c["applicable"] = False
-        flags = result.get("seller_performance", {}).get("compliance_flags", [])
+        flags = (result.get("seller_performance") or {}).get("compliance_flags") or []
         s = compute_overall(result["criteria"], r.weights, r.applies_to, cv.get("call_type"), flags, r.config)
         conf = float(result.get("overall", {}).get("confidence", 0.5))
         result["overall"].update({"score": s.score, "raw_score": s.raw_score, "grade": s.grade,

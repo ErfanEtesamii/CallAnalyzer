@@ -21,19 +21,42 @@ _RETRY = {429, 500, 502, 503, 504}
 class OpenAICompatLLM:
     def __init__(self, api_key: str, *, base_url: str = "https://api.deepseek.com", key_name: str = "DEEPSEEK_API_KEY",
                  max_tokens: int | None = None, transport: httpx.AsyncBaseTransport | None = None, max_retries: int = 6,
-                 sleep=asyncio.sleep, timeout: float = 240):
+                 sleep=asyncio.sleep, timeout: float | None = None):
         if not api_key:
             raise RuntimeError(f"{key_name} تنظیم نشده است")
         self.api_key, self.base_url, self.transport, self.key_name = api_key, base_url.rstrip("/"), transport, key_name
         self.json_mode = os.environ.get("LLM_JSON_MODE", "1") != "0"
         self.max_tokens = max_tokens or int(os.environ.get("LLM_MAX_TOKENS", "8192"))
-        self.max_retries, self._sleep, self.timeout = max_retries, sleep, timeout
+        self.max_retries, self._sleep = max_retries, sleep
+        self.timeout = timeout or float(os.environ.get("LLM_TIMEOUT", "300"))
+        # پارامترهای اضافه‌ی مخصوص سرویس‌دهنده، مثلاً خاموش‌کردن استدلال:
+        # LLM_EXTRA_BODY={"chat_template_kwargs":{"thinking":false}}
+        raw_extra = os.environ.get("LLM_EXTRA_BODY", "").strip()
+        try:
+            self.extra_body = json.loads(raw_extra) if raw_extra else {}
+            if not isinstance(self.extra_body, dict):
+                raise ValueError
+        except ValueError:
+            log.error("LLM_EXTRA_BODY is not a JSON object; ignored")
+            self.extra_body = {}
 
     async def _post(self, body: dict) -> dict:
         async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as c:
             for i in range(self.max_retries + 1):
                 t0 = time.monotonic()
-                r = await c.post(f"{self.base_url}/chat/completions", json=body, headers={"Authorization": f"Bearer {self.api_key}"})
+                try:
+                    r = await c.post(f"{self.base_url}/chat/completions", json=body, headers={"Authorization": f"Bearer {self.api_key}"})
+                except httpx.TimeoutException:
+                    log.warning("llm %s: timeout after %.0fs (attempt %d)", body["model"], time.monotonic() - t0, i + 1)
+                    raise LLMError("llm_timeout", f"مدل زبانی در {int(self.timeout)} ثانیه پاسخ نداد؛ LLM_TIMEOUT را بیشتر کنید "
+                                                  "یا استدلال مدل را خاموش کنید (LLM_EXTRA_BODY).")
+                except httpx.HTTPError as e:  # DNS/اتصال/TLS
+                    log.warning("llm %s: network error %s (attempt %d)", body["model"], type(e).__name__, i + 1)
+                    if i < min(self.max_retries, 2):
+                        await self._sleep(5 * 2 ** i)
+                        continue
+                    raise LLMError("llm_network", f"اتصال سرور به مدل زبانی برقرار نشد ({type(e).__name__})؛ "
+                                                  f"دسترسی سرور به {self.base_url} را بررسی کنید.")
                 log.warning("llm %s: http %s in %.1fs (attempt %d)", body["model"], r.status_code, time.monotonic() - t0, i + 1)
                 if r.status_code == 200:
                     return r.json()
@@ -81,6 +104,7 @@ class OpenAICompatLLM:
                 "messages": [{"role": "system", "content": sys_text}, {"role": "user", "content": prompt}]}
         if self.json_mode:
             body["response_format"] = {"type": "json_object"}
+        body.update(self.extra_body)
         tin = tout = 0
         for attempt in range(2):
             j = await self._post(body)
@@ -88,7 +112,10 @@ class OpenAICompatLLM:
             tin += u.get("prompt_tokens", 0)
             tout += u.get("completion_tokens", 0)
             ch = (j.get("choices") or [{}])[0]
-            text = (ch.get("message") or {}).get("content") or ""
+            msg = ch.get("message") or {}
+            text = msg.get("content") or ""
+            if not text.strip() and "{" in str(msg.get("reasoning_content") or msg.get("reasoning") or ""):
+                text = str(msg.get("reasoning_content") or msg.get("reasoning"))  # بعضی مدل‌های استدلالی JSON را فقط در reasoning می‌گذارند
             if ch.get("finish_reason") == "length":  # دوباره پرسیدن همان خروجی بلند را باز هم می‌بُرد و فقط وقت می‌سوزاند
                 log.warning("llm output hit max_tokens (%d); not retrying", self.max_tokens)
                 raise LLMError("llm_bad_output", "خروجی مدل به سقف طول رسید؛ LLM_MAX_TOKENS را بیشتر کنید یا مدل سریع‌تری انتخاب کنید.")

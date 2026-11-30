@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from app.analysis.errors import LLMError
+
 from app.analysis.analyzer import Analyzer
 from app.analysis.metrics import compute_metrics
 from app.analysis.redact import redact
@@ -127,7 +129,7 @@ def _good(quote="سلام وقت بخیر"):
 def test_analyzer_pipeline_and_retry():
     tr = Transcript([Segment(0, 3, "سلام وقت بخیر", "S1"), Segment(3, 4, "بفرمایید", "S2")], diarized=True)
     bad = _good()
-    bad["customer_status"]["stage"] = "bogus"
+    bad["overall"] = {"headline": ["قالب غلط"]}  # قابل‌اصلاح نیست → یک بار دوباره پرسیده می‌شود
     llm = FakeLLM([bad, _good()])
     a = Analyzer(RUBRIC, llm, "m")
     out = asyncio.run(a.analyze(tr, {}, seller_speaker="S1"))
@@ -140,9 +142,9 @@ def test_analyzer_pipeline_and_retry():
 
 
 def test_analyzer_fails_after_two_invalid():
-    bad = _good(); bad["criteria"][0]["id"] = "zzz"
+    bad = _good(); bad["overall"] = {"headline": ["قالب غلط"]}
     a = Analyzer(RUBRIC, FakeLLM([bad, bad]), "m")
-    with pytest.raises(ValueError):
+    with pytest.raises(LLMError):
         asyncio.run(a.analyze(Transcript([Segment(0, 1, "a", "S1")]), {}))
 
 
