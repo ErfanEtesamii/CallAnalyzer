@@ -41,11 +41,17 @@ class OpenAICompatLLM:
             self.extra_body = {}
 
     async def _post(self, body: dict) -> dict:
-        async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as c:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(self.timeout, connect=min(20.0, self.timeout)), transport=self.transport) as c:  # اتصال گیرکرده نباید ۵ دقیقه صبر کند
             for i in range(self.max_retries + 1):
                 t0 = time.monotonic()
                 try:
                     r = await c.post(f"{self.base_url}/chat/completions", json=body, headers={"Authorization": f"Bearer {self.api_key}"})
+                except httpx.ConnectTimeout:
+                    log.warning("llm %s: connect timeout (attempt %d)", body["model"], i + 1)
+                    if i < min(self.max_retries, 2):
+                        await self._sleep(3)
+                        continue
+                    raise LLMError("llm_network", f"اتصال به {self.base_url} برقرار نشد (connect timeout)؛ مسیر شبکه‌ی سرور تا سرویس‌دهنده را بررسی کنید.")
                 except httpx.TimeoutException:
                     log.warning("llm %s: timeout after %.0fs (attempt %d)", body["model"], time.monotonic() - t0, i + 1)
                     raise LLMError("llm_timeout", f"مدل زبانی در {int(self.timeout)} ثانیه پاسخ نداد؛ LLM_TIMEOUT را بیشتر کنید "

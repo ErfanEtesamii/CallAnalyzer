@@ -238,6 +238,37 @@ class DiarizedRefiner:
         return res
 
 
+_ROLES_SYSTEM = (
+    "تو برچسب‌زن نقش گوینده‌ها در رونوشت یک مکالمه‌ی تلفنی فروش هستی. مجموعه‌ی «فراز هنر» تولیدکننده‌ی هدایای سازمانی با محوریت صنایع دستی است. "
+    "کل رونوشت را یک‌جا می‌بینی؛ نقش هر قطعه‌ی شماره‌دار را با توجه به کل گفتگو تعیین کن: "
+    "seller = «کارشناس فروش» فراز هنر: خودش را با نام معرفی می‌کند، می‌گوید از فراز هنر تماس می‌گیرد، محصول/کاتالوگ/قیمت پیشنهاد می‌دهد و می‌پرسد. "
+    "customer = طرف مقابل که جواب می‌دهد (شرکت یا شخص مخاطب). "
+    "نکته‌ی مهم: در تماس خروجی معمولاً اولین کسی که صحبت می‌کند «مشتری» است (می‌گوید «الو»، «بله»، «شرکت … بفرمایید»)، نه کارشناس؛ "
+    "کارشناس بعد از پاسخ‌دادن مخاطب خودش را معرفی می‌کند. اگر معرفی فروشنده‌ای در متن نیست، از محتوا (چه کسی پیشنهاد می‌دهد و چه کسی پاسخ می‌دهد) استفاده کن. "
+    "اگر یک قطعه حرف هر دو نفر را دارد، برچسب نفری را بده که بخش عمده‌ی قطعه از اوست. "
+    "اگر قطعه پیام ضبط‌شده‌ی تلفن گویا/صندوق صوتی/منوی صوتی است ivr؛ اگر فقط موسیقی/نویز بی‌معنی است music. "
+    "متن را عوض نکن. تنها خروجی: یک شیء JSON با کلید labels (آرایه‌ای هم‌طول با قطعه‌ها)."
+)
+
+
+async def assign_roles(llm, model: str, segs: list[Segment], direction: str = "out") -> list[str] | None:
+    """یک فراخوانی برای کل تماس (به‌جای حدس دسته‌ای): None اگر پاسخ نامعتبر بود."""
+    if not segs:
+        return None
+    numbered = "\n".join(f"{i + 1}. {s.text}" for i, s in enumerate(segs))
+    user = (f"<جهت_تماس>{'خروجی (کارشناس زنگ زده است)' if direction == 'out' else 'ورودی'}</جهت_تماس>\n"
+            f"<رونوشت>\n{numbered}\n</رونوشت>\nفقط {len(segs)} برچسب برگردان.")
+    out, _usage = await llm.call_tool(system=[{"type": "text", "text": _ROLES_SYSTEM}], user=user, tool=_TOOL,
+                                      model=model, temperature=0.0)
+    labels = out.get("labels") if isinstance(out, dict) else None
+    if not isinstance(labels, list):
+        return None
+    labels = [str(x).strip().lower() for x in labels]
+    if len(labels) != len(segs) or any(x not in _ALLOWED for x in labels):
+        return None
+    return labels
+
+
 def label_model(settings) -> str:
     """مدل سبک برای برچسب‌زنی: LABEL_MODEL، وگرنه یک مدل سبک مناسب هر ارائه‌دهنده."""
     env = os.environ.get("LABEL_MODEL", "").strip()

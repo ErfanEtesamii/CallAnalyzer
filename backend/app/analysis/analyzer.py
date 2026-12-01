@@ -1,6 +1,7 @@
 """موتور تحلیل: Claude با tool use + اعتبارسنجی + امتیازدهی در کد."""
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ from app.analysis.schema import SCHEMA_VERSION, build_result_model, tool_schema
 from app.analysis.scoring import compute_overall, percentile_rank  # noqa: F401
 from app.analysis.verify import drop_unverified_compliance, verify_evidence
 from app.stt.base import Transcript
+from app.stt.nonspeech import SPECIAL
 
 log = logging.getLogger(__name__)
 
@@ -165,8 +167,12 @@ class Analyzer:
     async def analyze(self, transcript: Transcript, meta: dict, *, seller_speaker: str | None = None,
                       call_type_hint: str | None = None) -> AnalysisOutput:
         lex = self.rubric.config.get("lexicons", {})
-        metrics = compute_metrics(transcript.segments, seller_speaker, lex)
-        text = format_transcript(transcript.segments)
+        segs = transcript.segments
+        if not transcript.diarized:  # برچسب‌های حدسی گمراه‌کننده‌اند؛ مدل نقش‌ها را خودش از محتوا تشخیص می‌دهد
+            segs = [dataclasses.replace(s, speaker=s.speaker if s.speaker in SPECIAL else None) for s in segs]
+            seller_speaker = None
+        metrics = compute_metrics(segs, seller_speaker, lex)
+        text = format_transcript(segs)
         plain_for_verify = text
         if self.redact_pii:
             text = redact(text)

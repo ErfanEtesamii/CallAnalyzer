@@ -102,3 +102,53 @@ def test_pipeline_skips_llm_for_ivr(tmp_path, monkeypatch):
     res = a["result"] if isinstance(a["result"], dict) else __import__("json").loads(a["result"])
     assert res["call_validity"]["is_analyzable"] is False and "تلفن گویا" in res["call_validity"]["reason"]
     assert {x["speaker"] for x in db.get_transcript(aid)["segments"]} <= {"ivr", "music", None}
+
+
+def test_global_roles_assigned_in_one_call_and_forced_on_result(tmp_path, monkeypatch):
+    """Groq بدون تفکیک گوینده: اولین صحبت‌کننده مشتری است (تماس خروجی)؛ نقش‌ها با یک فراخوانی از کل گفتگو می‌آیند."""
+    import asyncio
+    import json
+    from app.analysis.analyzer import Analyzer
+    from app.analysis.rubric_loader import load_rubric
+    from app.config import Settings
+    from app.db import DB
+    from app.jobs import Pipeline
+    from app.stt.base import Transcript
+    from tests.test_core import _good, _tone
+
+    texts = ["الو سلام وقتتون بخیر", "سلام من حیدریان هستم از فراز هنر تماس می‌گیرم",
+             "بله بفرمایید", "درباره‌ی هدایای مناسبتی می‌خواستم صحبت کنم چطور می‌تونیم همکاری کنیم؟",
+             "تا حالا هدیه‌ای نخریدیم", "خوشحال می‌شیم اولین تجربه‌تون با ما باشه کاتالوگ بفرستم؟"]
+
+    class STT:
+        async def transcribe(self, path, language="fa"):
+            return Transcript(segments=[Segment(i * 6, i * 6 + 5, t, None) for i, t in enumerate(texts)], provider="t")
+
+    calls = {"roles": 0, "analysis": 0}
+
+    class LLM:
+        async def call_tool(self, *, system, user, tool, model, temperature):
+            if tool["name"] == "label_speakers":
+                calls["roles"] += 1
+                assert "خروجی" in user and "1. الو سلام" in user  # کل رونوشت و جهت تماس در یک درخواست
+                return {"labels": ["customer", "seller", "customer", "seller", "customer", "seller"]}, {"tokens_in": 1, "tokens_out": 1}
+            calls["analysis"] += 1
+            assert "seller:" in user and "customer:" in user  # برچسب‌های قطعیِ مرحله‌ی نقش‌دهی به مدل تحلیل می‌رسد
+            g = _good(); g["participants"] = {"seller_speaker": "S2", "customer_speaker": "S1"}
+            return g, {"tokens_in": 10, "tokens_out": 10}
+
+    monkeypatch.setenv("LIVE_LLM", "0")
+    s = Settings(storage_dir=str(tmp_path), min_speech_ratio=0.0)
+    db = DB(":memory:")
+    p = Pipeline(s, db, lambda: STT(), Analyzer(load_rubric("../rubric"), LLM(), "m"))
+    wav = tmp_path / "a.wav"; _tone(wav, 40, 0.5)
+    aid = db.create_analysis(unique_id="2.2", filename="f.wav", seller_ext="14", seller_name="x", direction="out",
+                             call_datetime="2026-12-01T12:00:00")
+    asyncio.run(p.run(aid, str(wav)))
+    a = db.get(aid)
+    assert a["status"] == "done", a
+    assert calls == {"roles": 1, "analysis": 1}
+    segs = db.get_transcript(aid)["segments"]
+    assert [x["speaker"] for x in segs] == ["customer", "seller", "customer", "seller", "customer", "seller"]
+    part = a["result"]["participants"] if isinstance(a["result"], dict) else json.loads(a["result"])["participants"]
+    assert part["seller_speaker"] == "seller" and part["customer_speaker"] == "customer"

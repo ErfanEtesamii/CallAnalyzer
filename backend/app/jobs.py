@@ -16,7 +16,7 @@ from app.analysis.scoring import percentile_rank
 from app.audio import preprocess as pp
 from app.config import Settings
 from app.db import DB
-from app.live import CUSTOMER, SELLER, DiarizedRefiner, LiveStore, SpeakerLabeler, label_model
+from app.live import CUSTOMER, SELLER, DiarizedRefiner, LiveStore, SpeakerLabeler, assign_roles, label_model
 from app.stt.base import ProviderUnavailable, Segment, Transcript
 from app.stt.nonspeech import SPECIAL, assess_conversation
 from app.util import normalize_fa_text
@@ -168,10 +168,27 @@ class Pipeline:
                 s.speaker = SELLER if s.speaker == first else CUSTOMER
             self.live.append(aid, tr.segments)
         else:
-            for i in range(0, len(tr.segments), 12):
-                await labeler.label(tr.segments[i:i + 12])
+            # STT بدون تفکیک گوینده: نقش‌ها را یک‌بار از روی کل گفتگو تعیین می‌کنیم (دقیق‌تر از حدس دسته‌ای/نفر-اول=کارشناس)
+            gl = getattr(self.analyzer, "llm", None) if self.analyzer else None
+            labels = None
+            if gl is not None and os.environ.get("IVR_GATE", "1") != "0" and not assess_conversation(tr.segments)["has_conversation"]:
+                gl = None  # تلفن گویا/موسیقی: هیچ توکنی برای نقش‌دهی هم خرج نمی‌شود
+                labeler = SpeakerLabeler(None, label_model(self.settings))
+            if gl is not None and tr.segments and os.environ.get("GLOBAL_ROLES", "1") != "0":
+                try:
+                    direction = (self.db.get(aid) or {}).get("direction") or "out"
+                    labels = await assign_roles(gl, label_model(self.settings), tr.segments, direction)
+                except Exception as e:  # noqa: BLE001 — خطا نباید پایپ‌لاین را بشکند
+                    log.warning("global role assignment failed (%s); using heuristic", type(e).__name__)
+            if labels:
+                for s, lb in zip(tr.segments, labels, strict=True):
+                    s.speaker = lb
+                tr.diarized = True
+            else:
+                for i in range(0, len(tr.segments), 12):
+                    await labeler.label(tr.segments[i:i + 12])
+                tr.diarized = labeler.llm_batches > 0
             self.live.append(aid, tr.segments)
-            tr.diarized = labeler.llm_batches > 0
         return tr
 
     def _close_no_conversation(self, aid: int, reason: str) -> None:
@@ -198,7 +215,7 @@ class Pipeline:
                                   cost=estimate_llm_cost(u["tokens_in"], u["tokens_out"], self.settings.llm_provider))
             raise
         sps = {x.speaker for x in tr.segments if x.speaker and x.speaker not in SPECIAL}
-        if seller in sps:  # گوینده‌ها را خودمان برچسب زده‌ایم؛ نقش‌ها را مدل نمی‌تواند خلاف آن گزارش کند
+        if tr.diarized and seller in sps:  # فقط برچسب‌های مطمئن (STT/مدل) تحمیل می‌شود؛ حدس heuristic نباید نتیجه‌ی مدل را عوض کند
             p = out.result.setdefault("participants", {})
             p["seller_speaker"], p["customer_speaker"] = seller, next((x for x in sorted(sps) if x != seller), None)
         u = out.usage

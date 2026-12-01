@@ -106,7 +106,8 @@ def test_pipeline_publishes_bubbles_incrementally_then_analyzes(tmp_path):
     assert llm.label_calls == 3
     r = db.get_result(aid) if hasattr(db, "get_result") else None
     part = (r or db.get(aid).get("result") or {}).get("participants", {})
-    assert part.get("seller_speaker") == SELLER and part.get("customer_speaker") == CUSTOMER
+    # برچسب‌های ترتیبی/حدسی (refine ناموفق) دیگر روی خروجی مدل تحمیل نمی‌شود؛ نقش‌ها همان است که مدل داده
+    assert part.get("seller_speaker") == "S1"
 
 
 def test_live_store_append_get_after_and_reset():
