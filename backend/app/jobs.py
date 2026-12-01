@@ -177,12 +177,17 @@ class Pipeline:
             if gl is not None and tr.segments and os.environ.get("GLOBAL_ROLES", "1") != "0":
                 try:
                     direction = (self.db.get(aid) or {}).get("direction") or "out"
-                    labels = await assign_roles(gl, label_model(self.settings), tr.segments, direction)
+                    vf = Path("domain_vocab.txt")
+                    vocab = vf.read_text(encoding="utf-8").replace("\n", "، ")[:600] if vf.exists() else ""
+                    labels = await assign_roles(gl, label_model(self.settings), tr.segments, direction, vocab=vocab,
+                                                refine=os.environ.get("REFINE_TRANSCRIPT", "1") != "0")
                 except Exception as e:  # noqa: BLE001 — خطا نباید پایپ‌لاین را بشکند
                     log.warning("global role assignment failed (%s); using heuristic", type(e).__name__)
             if labels:
-                for s, lb in zip(tr.segments, labels, strict=True):
+                for s, (lb, tx) in zip(tr.segments, labels, strict=True):
                     s.speaker = lb
+                    if tx != s.text:  # ویرایش املایی؛ متن اصلی STT برای بازبینی می‌ماند
+                        s.raw_text, s.text = s.text, tx
                 tr.diarized = True
             else:
                 for i in range(0, len(tr.segments), 12):

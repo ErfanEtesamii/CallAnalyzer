@@ -239,34 +239,58 @@ class DiarizedRefiner:
 
 
 _ROLES_SYSTEM = (
-    "تو برچسب‌زن نقش گوینده‌ها در رونوشت یک مکالمه‌ی تلفنی فروش هستی. مجموعه‌ی «فراز هنر» تولیدکننده‌ی هدایای سازمانی با محوریت صنایع دستی است. "
-    "کل رونوشت را یک‌جا می‌بینی؛ نقش هر قطعه‌ی شماره‌دار را با توجه به کل گفتگو تعیین کن: "
+    "تو برچسب‌زن نقش گوینده‌ها و ویراستار رونوشت یک مکالمه‌ی تلفنی فروش هستی. مجموعه‌ی «فراز هنر» تولیدکننده‌ی هدایای سازمانی با محوریت صنایع دستی است. "
+    "رونوشت را یک مدل گفتار-به-متن (Whisper) ساخته و غلط شنیداری و املایی دارد. کل رونوشت را یک‌جا می‌بینی. "
+    "برای هر قطعه‌ی شماره‌دار نقش را با توجه به کل گفتگو تعیین کن: "
     "seller = «کارشناس فروش» فراز هنر: خودش را با نام معرفی می‌کند، می‌گوید از فراز هنر تماس می‌گیرد، محصول/کاتالوگ/قیمت پیشنهاد می‌دهد و می‌پرسد. "
     "customer = طرف مقابل که جواب می‌دهد (شرکت یا شخص مخاطب). "
     "نکته‌ی مهم: در تماس خروجی معمولاً اولین کسی که صحبت می‌کند «مشتری» است (می‌گوید «الو»، «بله»، «شرکت … بفرمایید»)، نه کارشناس؛ "
     "کارشناس بعد از پاسخ‌دادن مخاطب خودش را معرفی می‌کند. اگر معرفی فروشنده‌ای در متن نیست، از محتوا (چه کسی پیشنهاد می‌دهد و چه کسی پاسخ می‌دهد) استفاده کن. "
     "اگر یک قطعه حرف هر دو نفر را دارد، برچسب نفری را بده که بخش عمده‌ی قطعه از اوست. "
     "اگر قطعه پیام ضبط‌شده‌ی تلفن گویا/صندوق صوتی/منوی صوتی است ivr؛ اگر فقط موسیقی/نویز بی‌معنی است music. "
-    "متن را عوض نکن. تنها خروجی: یک شیء JSON با کلید labels (آرایه‌ای هم‌طول با قطعه‌ها)."
+    "{EDIT}"
+    "تنها خروجی: یک شیء JSON با کلید {KEY} (آرایه‌ای هم‌طول با قطعه‌ها)."
+)
+_EDIT_RULES = (
+    "علاوه بر نقش، متن هر قطعه را ویرایش املایی و نگارشی کن: فقط غلط‌های شنیداری/املایی آشکار را با کمک بافت گفتگو و واژگان تخصصی درست کن، نیم‌فاصله و علائم نگارشی بگذار. "
+    "هرگز مطلب اضافه نکن، هیچ کلمه‌ای را حذف نکن، اعداد و نام‌ها را تغییر نده و جمله‌ی نامفهوم را حدس نزن؛ اگر مطمئن نیستی همان متن اصلی را عیناً نگه دار. "
 )
 
 
-async def assign_roles(llm, model: str, segs: list[Segment], direction: str = "out") -> list[str] | None:
-    """یک فراخوانی برای کل تماس (به‌جای حدس دسته‌ای): None اگر پاسخ نامعتبر بود."""
+def _same_numbers(a: str, b: str) -> bool:
+    import re as _re
+    return _re.findall(r"[0-9۰-۹]+", a) == _re.findall(r"[0-9۰-۹]+", b)
+
+
+async def assign_roles(llm, model: str, segs: list[Segment], direction: str = "out", *, vocab: str = "",
+                       refine: bool = False) -> list[tuple[str, str]] | None:
+    """یک فراخوانی برای کل تماس: نقش هر قطعه (و در صورت refine، ویرایش املایی متن). None اگر پاسخ نامعتبر بود."""
     if not segs:
         return None
     numbered = "\n".join(f"{i + 1}. {s.text}" for i, s in enumerate(segs))
-    user = (f"<جهت_تماس>{'خروجی (کارشناس زنگ زده است)' if direction == 'out' else 'ورودی'}</جهت_تماس>\n"
-            f"<رونوشت>\n{numbered}\n</رونوشت>\nفقط {len(segs)} برچسب برگردان.")
-    out, _usage = await llm.call_tool(system=[{"type": "text", "text": _ROLES_SYSTEM}], user=user, tool=_TOOL,
+    voc = f"<واژگان>{vocab}</واژگان>\n" if vocab else ""
+    user = (f"{voc}<جهت_تماس>{'خروجی (کارشناس زنگ زده است)' if direction == 'out' else 'ورودی'}</جهت_تماس>\n"
+            f"<رونوشت>\n{numbered}\n</رونوشت>\nفقط {len(segs)} عنصر برگردان.")
+    system = _ROLES_SYSTEM.replace("{EDIT}", _EDIT_RULES if refine else "").replace("{KEY}", "turns" if refine else "labels")
+    tool = _REFINE_TOOL if refine else _TOOL
+    out, _usage = await llm.call_tool(system=[{"type": "text", "text": system}], user=user, tool=tool,
                                       model=model, temperature=0.0)
-    labels = out.get("labels") if isinstance(out, dict) else None
-    if not isinstance(labels, list):
+    items = out.get("turns" if refine else "labels") if isinstance(out, dict) else None
+    if not isinstance(items, list) or len(items) != len(segs):
         return None
-    labels = [str(x).strip().lower() for x in labels]
-    if len(labels) != len(segs) or any(x not in _ALLOWED for x in labels):
-        return None
-    return labels
+    res: list[tuple[str, str]] = []
+    for s, it in zip(segs, items, strict=True):
+        role = str((it.get("speaker") if isinstance(it, dict) else it) or "").strip().lower()
+        if role not in _ALLOWED:
+            return None
+        text = s.text
+        if refine and isinstance(it, dict):
+            tx = str(it.get("text") or "").strip()
+            # محافظ: طول معقول و اعداد دست‌نخورده؛ وگرنه متن اصلی می‌ماند
+            if tx and 0.6 <= len(tx) / max(1, len(s.text)) <= 1.6 and _same_numbers(s.text, tx):
+                text = tx
+        res.append((role, text))
+    return res
 
 
 def label_model(settings) -> str:

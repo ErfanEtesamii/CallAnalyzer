@@ -128,10 +128,14 @@ def test_global_roles_assigned_in_one_call_and_forced_on_result(tmp_path, monkey
 
     class LLM:
         async def call_tool(self, *, system, user, tool, model, temperature):
-            if tool["name"] == "label_speakers":
+            if tool["name"] == "refine_turns":
                 calls["roles"] += 1
                 assert "خروجی" in user and "1. الو سلام" in user  # کل رونوشت و جهت تماس در یک درخواست
-                return {"labels": ["customer", "seller", "customer", "seller", "customer", "seller"]}, {"tokens_in": 1, "tokens_out": 1}
+                roles = ["customer", "seller", "customer", "seller", "customer", "seller"]
+                fixed = [t.replace("حیدریان", "حیدریان") for t in texts]
+                fixed[1] = "سلام، من حیدریان هستم از فراز هنر تماس می‌گیرم."
+                fixed[2] = "بله بفرمایید 99999 بیشتر"  # عدد اضافه → محافظ رد می‌کند و متن اصلی می‌ماند
+                return {"turns": [{"speaker": r, "text": t} for r, t in zip(roles, fixed)]}, {"tokens_in": 1, "tokens_out": 1}
             calls["analysis"] += 1
             assert "seller:" in user and "customer:" in user  # برچسب‌های قطعیِ مرحله‌ی نقش‌دهی به مدل تحلیل می‌رسد
             g = _good(); g["participants"] = {"seller_speaker": "S2", "customer_speaker": "S1"}
@@ -150,5 +154,7 @@ def test_global_roles_assigned_in_one_call_and_forced_on_result(tmp_path, monkey
     assert calls == {"roles": 1, "analysis": 1}
     segs = db.get_transcript(aid)["segments"]
     assert [x["speaker"] for x in segs] == ["customer", "seller", "customer", "seller", "customer", "seller"]
+    assert segs[1]["text"].startswith("سلام، من حیدریان") and segs[1]["raw_text"] == texts[1]  # ویرایش اعمال شد، اصل حفظ شد
+    assert segs[2]["text"] == texts[2]  # ویرایشِ دارای عدد اضافه رد شد
     part = a["result"]["participants"] if isinstance(a["result"], dict) else json.loads(a["result"])["participants"]
     assert part["seller_speaker"] == "seller" and part["customer_speaker"] == "customer"

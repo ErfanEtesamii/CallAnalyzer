@@ -11,6 +11,7 @@ class Segment:
     text: str
     speaker: str | None = None
     confidence: float | None = None
+    raw_text: str | None = None  # متن اصلی STT وقتی ویرایش املایی با مدل انجام شده
 
 
 @dataclass
