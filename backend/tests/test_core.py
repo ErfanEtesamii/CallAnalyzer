@@ -278,3 +278,21 @@ def test_pipeline_fails_fast_when_credit_blocked(tmp_path):
         CREDIT.note_ok()
     a = db.get(aid)
     assert a["status"] == "failed" and a["error_code"] == "credit_low" and not called
+
+
+def test_fetch_balance_matches_quota_error(monkeypatch):
+    import asyncio
+
+    import httpx
+
+    from app import credit as cr
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path.endswith("/subscription"):
+            return httpx.Response(200, json={"hard_limit_usd": 0.2})
+        return httpx.Response(200, json={"total_usage": 19.6854})
+    cr._cache.update(t=0.0, v=None)
+    v = asyncio.run(cr.fetch_balance("https://x/v1", "k", transport=httpx.MockTransport(handler)))
+    assert abs(v["balance_usd"] - 0.003146) < 1e-9  # 0.2 - 0.196854
+    cr._cache.update(t=0.0, v=None)
+    assert asyncio.run(cr.fetch_balance("https://x/v1", "", transport=httpx.MockTransport(handler))) is None

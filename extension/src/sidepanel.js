@@ -40,6 +40,9 @@ const ICONS = {
   refresh: ['M20 11a8 8 0 1 0-2 6', 'M20 5v6h-6'],
   swap: ['M7 7h13', 'M16 3l4 4-4 4', 'M17 17H4', 'M8 13l-4 4 4 4'],
   chevron: ['M6 9l6 6 6-6'],
+  edit: ['M4 20h4L19 9l-4-4L4 16z', 'M13.5 6.5l4 4'],
+  eye: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
+  wallet: ['M4 7h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z', 'M4 7l2-3h10', 'M16 13h.01'],
   pause: ['M7 5h3.5v14H7z', 'M13.5 5H17v14h-3.5z'],
   select: ['M5 12.5l4.5 4.5L19 7.5', 'M4 4h16v16H4z'],
   search: ['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', 'M20 20l-4-4'],
@@ -313,7 +316,7 @@ function renderAnalysis(a, audio) {
       });
       li.append(bx); ol.append(li);
     });
-    const cb = el('button', 'link', 'کپی برای ارسال به فروشنده'); cb.onclick = () => copy(co.top_3_improvements.map((t, i) => `${fa.format(i + 1)}. ${txt(t)}`).join('\n'), 'نکات کوچینگ کپی شد');
+    const cb = el('button', 'link'); cb.append(icon('copy'), document.createTextNode('کپی برای فروشنده')); cb.onclick = () => copy(co.top_3_improvements.map((t, i) => `${fa.format(i + 1)}. ${txt(t)}`).join('\n'), 'نکات کوچینگ کپی شد');
     v.append(secHead('flag', 'سه پیشنهاد اولویت‌دار', cb), ol);
   }
 
@@ -323,8 +326,8 @@ function renderAnalysis(a, audio) {
     const dl = el('dl', 'dl panel'); let showUnk = false;
     const draw = () => { dl.replaceChildren(); [...known, ...(showUnk ? unknown : [])].forEach(([k, x]) => { const rw = el('div', known.some(([kk]) => kk === k) ? '' : 'unk'); rw.append(el('dt', null, leadLabel(k)), el('dd', null, x == null || x === '' || (Array.isArray(x) && !x.length) ? 'نامشخص' : Array.isArray(x) ? x.join('، ') : String(x))); dl.append(rw); }); if (!known.length && !showUnk) dl.append(el('div', 'note', 'هنوز چیزی درباره‌ی مشتری مشخص نشده است.', { style: 'padding:12px 16px' })); };
     draw();
-    const tg = unknown.length ? el('button', 'link', 'نمایش ' + fa.format(unknown.length) + ' فیلد نامشخص') : null;
-    if (tg) tg.onclick = () => { showUnk = !showUnk; tg.textContent = showUnk ? 'پنهان‌کردن فیلدهای نامشخص' : 'نمایش ' + fa.format(unknown.length) + ' فیلد نامشخص'; draw(); };
+    const tg = unknown.length ? el('button', 'link', '+ ' + fa.format(unknown.length) + ' نامشخص') : null;
+    if (tg) tg.onclick = () => { showUnk = !showUnk; tg.textContent = showUnk ? 'پنهان‌کردن' : '+ ' + fa.format(unknown.length) + ' نامشخص'; draw(); };
     v.append(secHead('list', 'اطلاعات مشتری', tg), dl);
   }
 
@@ -349,14 +352,14 @@ function renderAnalysis(a, audio) {
       sw.onclick = async () => { const to = otherSp(sg.speaker); const x = await api(`/api/v1/analyses/${a.id}/segments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ index: idx2, speaker: to }) }); if (x.error) { toast(x.error); return; } sg.speaker = to; const isS = to === seller; bub.className = 'b ' + (isS ? 's' : 'c'); bub.firstChild.textContent = mmss(sg.start) + (isS ? ' فروشنده' : ' مشتری'); dirty.hidden = false; closeEd(); toast('گوینده عوض شد'); };
       cn.onclick = closeEd; row.append(save, sw, cn); ed.append(ta, row); bub.after(ed); ta.focus();
     }
-    const edTg = el('button', 'link', 'ویرایش متن'); edTg.onclick = () => { editing = !editing; box.classList.toggle('editing', editing); edTg.textContent = editing ? 'پایان ویرایش' : 'ویرایش متن'; if (!editing) closeEd(); else toast('روی هر جمله بزنید'); };
+    const edTg = el('button', 'link'); const setEd = () => { edTg.replaceChildren(icon(editing ? 'check' : 'edit'), document.createTextNode(editing ? 'پایان' : 'ویرایش')); edTg.classList.toggle('on', editing); }; setEd(); edTg.onclick = () => { editing = !editing; box.classList.toggle('editing', editing); setEd(); if (!editing) closeEd(); else toast('روی هر جمله بزنید'); };
     box.prepend(dirty);
     box.append(bw);
     fi.oninput = () => { const q = fi.value.trim(); bubbles.forEach((b) => { b.e.hidden = !!q && !b.e.textContent.includes(q); }); };
-    const tg = el('button', 'link', 'نمایش ترنسکریپت'); trOpen = (open) => { box.hidden = !open; tg.textContent = open ? 'پنهان‌کردن' : 'نمایش ترنسکریپت'; };
+    const tg = el('button', 'link'); const setTg = (open) => { tg.replaceChildren(icon(open ? 'chevron' : 'eye'), document.createTextNode(open ? 'بستن' : 'نمایش')); tg.classList.toggle('on', open); }; setTg(false); trOpen = (open) => { box.hidden = !open; setTg(open); };
     tg.onclick = () => trOpen(box.hidden);
-    const hx = el('span', 'hx'); hx.append(edTg, tg);
-    v.append(secHead('chat', 'ترنسکریپت (' + fa.format(tr.segments.length) + ' بخش)', hx), box);
+    const hx = el('span', 'hx'); hx.append(el('span', 'chip', fa.format(tr.segments.length) + ' جمله'), edTg, tg);
+    v.append(secHead('chat', 'ترنسکریپت', hx), box);
   }
 
   /* پخش‌کننده‌ی ثابت */
@@ -611,18 +614,20 @@ chrome.storage.onChanged.addListener((ch) => {
   if (ch.theme) applyTheme(ch.theme.newValue); if (ch.sellersText) SELLERS = CASettings.parseSellers(ch.sellersText.newValue);
   if (ch.focusUid && tab === 'analysis') load(ch.focusUid.newValue); if (ch.jobs) { followNewJob(ch.jobs.newValue || {}); if (tab === 'queue') renderQueue(); else updateBadge(Object.values(ch.jobs.newValue || {}).filter((j) => ['queued', 'downloading', 'uploading', 'processing'].includes(j.state)).length); }
 });
+const money = (x) => '$' + new Intl.NumberFormat('fa-IR', { minimumFractionDigits: x < 1 ? 3 : 2, maximumFractionDigits: x < 1 ? 3 : 2 }).format(x);
 async function refreshConn() {
   const r = await api('/health'); const c = $('#conn');
-  if (r.error) { c.className = 'conn bad'; c.lastChild.textContent = r.code === 'no_config' ? 'تنظیم نشده' : r.code === 'auth' ? 'توکن نادرست' : 'قطع'; c.title = r.error + ' (برای باز کردن تنظیمات بزنید)'; c.style.cursor = 'pointer'; c.onclick = () => chrome.runtime.openOptionsPage(); return; }
-  c.className = 'conn ok'; c.lastChild.textContent = 'متصل'; c.title = ''; c.style.cursor = ''; c.onclick = null;
+  if (r.error) { c.className = 'conn bad'; c.replaceChildren(el('i'), el('span', null, r.code === 'no_config' ? 'تنظیم نشده' : r.code === 'auth' ? 'توکن نادرست' : 'قطع')); c.title = r.error + ' (برای باز کردن تنظیمات بزنید)'; c.style.cursor = 'pointer'; c.onclick = () => chrome.runtime.openOptionsPage(); return; }
+  c.className = 'conn ok'; c.replaceChildren(el('i'), el('span', null, 'متصل')); c.title = 'برای به‌روزرسانی بزنید'; c.style.cursor = 'pointer'; c.onclick = () => { refreshConn(); toast('به‌روز شد'); };
   const cr = await api('/api/v1/credit'); const d = cr.data; if (!d) return;
-  const usd = (x) => '$' + fa1.format(x);
-  c.title = 'مصرف امروز ≈ ' + usd(d.spent_today) + ' · ۳۰ روز ≈ ' + usd(d.spent_30d) + (d.estimated_remaining != null ? ' · اعتبار باقی‌مانده ≈ ' + usd(d.estimated_remaining) : '');
-  if (d.blocked) { c.className = 'conn bad'; c.lastChild.textContent = 'اعتبار تمام شد'; c.title = 'اعتبار گپ‌جی‌پی‌تی تمام شده؛ شارژ کنید.' + (d.remaining_usd != null ? ' (باقی‌مانده ' + usd(d.remaining_usd) + ')' : ''); }
-  else if (d.estimated_remaining != null && d.estimated_remaining < 0.5) { c.className = 'conn warn'; c.lastChild.textContent = 'اعتبار کم ' + usd(Math.max(0, d.estimated_remaining)); }
-  else if (d.estimated_remaining != null) c.lastChild.textContent = 'اعتبار ' + usd(d.estimated_remaining);
+  const w = d.wallet; const rem = w ? w.balance_usd : d.estimated_remaining;
+  const base = 'مصرف امروز ≈ ' + money(d.spent_today) + ' · ۳۰ روز ≈ ' + money(d.spent_30d);
+  if (rem == null && !d.blocked) { c.title = base; return; }
+  c.replaceChildren(icon('wallet'), el('span', null, d.blocked ? 'اعتبار تمام شد' : money(Math.max(0, rem))));
+  c.className = 'conn wallet ' + (d.blocked ? 'bad' : rem < 0.5 ? 'warn' : 'ok');
+  c.title = (w ? 'کیف پول گپ‌جی‌پی‌تی: ' + money(w.balance_usd) + ' از ' + money(w.limit_usd) + '\n' : '') + base + (d.blocked ? '\nشارژ کنید و تحلیل مجدد بزنید.' : '') + '\n(برای به‌روزرسانی بزنید)';
 }
-refreshConn(); setInterval(() => { if (!document.hidden) refreshConn(); }, 60000);
+refreshConn(); setInterval(() => { if (!document.hidden) refreshConn(); }, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshConn(); });
 buildNav();
 addEventListener('keydown', (e) => {
   if (e.altKey && /^[1-5]$/.test(e.key)) { e.preventDefault(); setTab(TABS[+e.key - 1][0]); }

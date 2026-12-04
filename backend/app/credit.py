@@ -35,3 +35,27 @@ class CreditTracker:
 
 
 CREDIT = CreditTracker()
+
+
+_cache: dict = {"t": 0.0, "v": None}
+
+
+async def fetch_balance(base_url: str, api_key: str, *, transport=None, ttl: float = 15.0) -> dict | None:
+    """موجودی کیف پول از API سازگار با OpenAI/New-API: remaining = hard_limit_usd - total_usage/100 (total_usage بر حسب سنت). خطا → None."""
+    import httpx
+    if not api_key or not base_url:
+        return None
+    if _cache["v"] is not None and time.time() - _cache["t"] < ttl:
+        return _cache["v"]
+    base = base_url.rstrip("/")
+    try:
+        async with httpx.AsyncClient(timeout=8, transport=transport) as c:
+            h = {"Authorization": "Bearer " + api_key}
+            sub = (await c.get(base + "/dashboard/billing/subscription", headers=h)).json()
+            use = (await c.get(base + "/dashboard/billing/usage", headers=h)).json()
+        limit, used = float(sub["hard_limit_usd"]), float(use["total_usage"]) / 100
+    except Exception:  # noqa: BLE001
+        return None
+    v = {"limit_usd": round(limit, 6), "used_usd": round(used, 6), "balance_usd": round(limit - used, 6)}
+    _cache.update(t=time.time(), v=v)
+    return v
