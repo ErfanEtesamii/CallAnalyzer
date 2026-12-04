@@ -20,7 +20,7 @@
   const ev = (t, qt) => ({ timestamp: t, speaker: 'S1', quote: qt });
   const C = (id, name, score, extra = {}) => ({ id, name, score, applicable: score != null, confidence: .8, reasoning: extra.r || 'نمونه‌ی توضیح مدل درباره‌ی این معیار بر اساس شواهد مکالمه.', evidence: extra.e || [], improvement: extra.i || '', better_phrase_example: extra.b || '', max_score: 10 });
   const analysis = {
-    id: 1, unique_id: 'demo.1', status: 'done', seller_ext: '14', seller_name: null, call_datetime: '2026-11-17T13:34:14', dst_masked: '0912***4302', real_duration: 149, percentile: 68,
+    id: 1, unique_id: 'demo.1', status: q.get('fail') ? 'failed' : 'done', error_code: 'llm_http', error_message: 'خطای مدل زبانی (403): pre-consume quota failed, remaining user quota: $0.003146, required pre-consume quota: $0.005078 (request id: 2026120422355)', seller_ext: '14', seller_name: null, call_datetime: '2026-11-17T13:34:14', dst_masked: '0912***4302', real_duration: 149, percentile: 68,
     transcript: { provider: 'mock', segments }, has_audio: false, cost_usd: 0.012, notes: [{ text: 'مشتری جدی است؛ پیگیری هفته‌ی آینده.', created_at: 1764900000 }],
     quality: { level: q.get('q') || 'warn', reasons: ['چند بخش نامفهوم است.'], unclear: 2 },
     result: {
@@ -47,7 +47,7 @@
         C('product_market_knowledge', 'دانش محصول و بازار', 5.5),
       ],
       seller_performance: { strengths: ['قدم بعدی دقیق و زمان‌دار گرفته شد', 'پرسش درباره‌ی تعداد و بودجه در زمان مناسب مطرح شد'], weaknesses: ['اعتراض قیمت بدون کاوش پذیرفته شد', 'ارزش محصول پیش از قیمت توضیح داده نشد'], compliance_flags: [{ type: 'تعهد بدون بررسی', severity: 'low', quote: 'همین امروز می‌فرستم' }] },
-      coaching: { top_3_improvements: [{ criterion: 'مدیریت اعتراض', action: 'اعتراض قیمت را با پرسش «گران‌تر نسبت به چه؟» بشکافید.', example_phrase: 'گرون‌تر از چه چیزی؟' }, 'اعتراض قیمت را با پرسش «گران‌تر نسبت به چه؟» بشکافید.', 'پیش از قیمت، ۲ تمایز اصلی را بگویید (اصالت و چاپ نام).', 'پس از دریافت عدد تعداد، آن را بازگو کنید.'] },
+      coaching: { top_3_improvements: [{ criterion: 'needs_discovery', issue: 'فقط یک سؤال درباره‌ی مناسبت‌ها پرسیده شد.', evidence: '[00:52] «حالا من خیلی دوست دارم بدونم که شما چه مناسبت‌هایی بیشتر خرید می‌کنید؟»', action: 'پس از پاسخ منفی، دو سؤال کلیدی درباره‌ی مخاطب هدیه و تصمیم‌گیر بپرسید.', example: 'آقای محمدی، برای پرسنل هدیه می‌خواید یا مشتریان مهم؟' }, 'اعتراض قیمت را با پرسش «گران‌تر نسبت به چه؟» بشکافید.', 'پیش از قیمت، ۲ تمایز اصلی را بگویید (اصالت و چاپ نام).', 'پس از دریافت عدد تعداد، آن را بازگو کنید.'] },
       lead_info: { contact_name: 'آقای رضایی', contact_title: null, 'occasion(s)': ['عید', 'پایان سال'], budget_range: 'حدود ۲ میلیون برای هر نفر', volume: 'حدود ۲۰۰ نفر', previous_supplier: 'یک مجموعه‌ی دیگر (نامشخص)', timeline: null, main_challenges: 'کیفیت بسته‌بندی', decision_criteria: null, agreed_next_step: 'ارسال کاتالوگ و تماس فردا ساعت ۱۶', followup_datetime: null },
     },
   };

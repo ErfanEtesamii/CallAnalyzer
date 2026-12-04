@@ -67,19 +67,20 @@ const toSec = (t) => String(t || '0').split(':').map(Number).reduce((a, n) => a 
 const dateFa = (iso) => { try { return new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)); } catch { return iso || ''; } };
 /** مدل گاهی به‌جای رشته، شیء می‌دهد ({criterion, action, example, ...}); همیشه به {head, lines} خوانا تبدیل می‌شود. */
 const HEAD_KEYS = ['title', 'criterion', 'criterion_name', 'area', 'name', 'topic', 'issue', 'focus', 'heading', 'عنوان'];
+const EVID_KEYS = /evidence|quote|شاهد|excerpt/i, ACT_KEYS = /action|recommend|suggest|fix|should|what_to|how|بهبود|پیشنهاد/i;
 const EX_KEYS = /example|phrase|sample|better|script|نمونه/i;
 function parts(x) {
-  if (x == null) return { head: '', lines: [] };
-  if (typeof x !== 'object') return { head: '', lines: [String(x)] };
-  if (Array.isArray(x)) return { head: '', lines: x.map((y) => parts(y).lines.join(' ')).filter(Boolean) };
-  let head = ''; const lines = [];
+  if (x == null) return { head: '', lines: [], kinds: [] };
+  if (typeof x !== 'object') return { head: '', lines: [String(x)], kinds: ['plain'] };
+  if (Array.isArray(x)) { const l = x.map((y) => parts(y).lines.join(' ')).filter(Boolean); return { head: '', lines: l, kinds: l.map(() => 'plain') }; }
+  let head = ''; const lines = [], kinds = [];
   for (const [k, v] of Object.entries(x)) {
     if (v == null || v === '' || typeof v === 'boolean' || /^(id|priority|rank|score|criterion_id)$/i.test(k)) continue;
     const t = typeof v === 'object' ? parts(v).lines.join('، ') : String(v);
     if (!t) continue;
-    if (!head && HEAD_KEYS.includes(k)) head = t; else lines.push((EX_KEYS.test(k) ? 'نمونه: «' + t + '»' : t));
+    if (!head && HEAD_KEYS.includes(k)) head = t; else { lines.push(EX_KEYS.test(k) ? 'نمونه: «' + t + '»' : t); kinds.push(EX_KEYS.test(k) ? 'ex' : EVID_KEYS.test(k) ? 'ev' : ACT_KEYS.test(k) ? 'act' : /^\[?\d{1,2}:\d{2}\]?/.test(t) ? 'ev' : /^نمونه/.test(t) ? 'ex' : 'what'); }
   }
-  return { head, lines };
+  return { head, lines, kinds };
 }
 const txt = (x) => { const p = parts(x); return [p.head, ...p.lines].filter(Boolean).join(' — '); };
 const leadLabel = (k) => LEAD[k.replace(/\(.*?\)/g, '').trim()] || k;
@@ -170,12 +171,39 @@ function hero(a, r, jump) {
   return s;
 }
 
+/* ---------- خطای تحلیل: کوتاه، قابل‌فهم، با راه‌حل ---------- */
+function errInfo(code, msg) {
+  const m = String(msg || ''), low = /quota|اعتبار|balance|insufficient/i.test(m);
+  if (low || ['credit_low', 'llm_balance'].includes(code)) return { t: 'اعتبار سرویس مدل تمام شده', h: 'حساب گپ‌جی‌پی‌تی را شارژ کنید، سپس «تحلیل مجدد» را بزنید.', ic: 'bolt' };
+  if (code === 'llm_auth') return { t: 'کلید سرویس مدل نامعتبر است', h: 'کلید (DEEPSEEK_API_KEY) را در فایل .env سرور بررسی کنید.', ic: 'settings' };
+  if (code === 'llm_network') return { t: 'اتصال سرور به مدل برقرار نشد', h: 'اینترنت و DNS سرور را بررسی کنید، بعد «تحلیل مجدد» را بزنید.', ic: 'alert' };
+  if (code === 'llm_http' && /403/.test(m)) return { t: 'دسترسی سرور به مدل رد شد', h: 'پلن یا کلید را در پنل سرویس‌دهنده و محدودیت IP/منطقه را بررسی کنید.', ic: 'alert' };
+  if (code === 'llm_model') return { t: 'مدل تحلیل پیدا نشد', h: 'نام مدل (ANALYSIS_MODEL) را در .env بررسی کنید.', ic: 'settings' };
+  if (code === 'llm_rate_limit') return { t: 'سقف درخواست پر شده', h: 'چند دقیقه بعد «تحلیل مجدد» را بزنید.', ic: 'clock' };
+  if (code === 'budget_exceeded') return { t: 'سقف بودجه‌ی امروز پر شده', h: 'فردا دوباره تلاش کنید یا DAILY_BUDGET_USD را بالا ببرید.', ic: 'clock' };
+  if (code === 'timeout') return { t: 'پردازش بیش از حد طول کشید', h: 'یک بار دیگر «تحلیل مجدد» را بزنید.', ic: 'clock' };
+  if (code === 'llm_bad_output') return { t: 'پاسخ مدل قابل‌استفاده نبود', h: 'یک بار دیگر «تحلیل مجدد» را بزنید.', ic: 'refresh' };
+  if (code === 'stt_unavailable') return { t: 'رونویسی صدا انجام نشد', h: 'اعتبار و کلید سرویس صوتی را بررسی کنید، بعد دوباره تلاش کنید.', ic: 'alert' };
+  return { t: 'تحلیل انجام نشد', h: 'یک بار «تحلیل مجدد» را بزنید؛ اگر تکرار شد جزئیات را برای پشتیبانی بفرستید.', ic: 'alert' };
+}
+function failCard(a, noOld) {
+  const i = errInfo(a.error_code, a.error_message), c = el('section', 'failcard');
+  const top = el('div', 'fc-top'), ic = el('span', 'fc-ic'); ic.append(icon(i.ic));
+  const tx = el('div', 'fc-tx'); tx.append(el('b', null, i.t), el('span', null, i.h)); top.append(ic, tx); c.append(top);
+  if (!noOld) c.append(el('p', 'fc-old', 'نتیجه‌ی زیر مربوط به آخرین تحلیل موفق است و ممکن است قدیمی باشد.'));
+  const row = el('div', 'btns'); const b = el('button', 'btn sm primary'); b.append(icon('refresh'), document.createTextNode('تحلیل مجدد'));
+  b.onclick = () => api(`/api/v1/analyses/${a.id}/reanalyze`, { method: 'POST' }).then((x) => { if (x.error) { toast(x.error); return; } toast('تحلیل مجدد شروع شد'); load(a.unique_id); });
+  row.append(b); c.append(row);
+  if (a.error_message) { const d = el('details', 'fc-det'); d.append(el('summary', null, 'جزئیات فنی'), el('code', 'ltr', String(a.error_message).slice(0, 400))); c.append(d); }
+  return c;
+}
+
 /* ---------- نمای تحلیل ---------- */
 function renderAnalysis(a, audio) {
   const v = $('#view'); v.replaceChildren();
   const r = a.result;
   if (!r) { v.append(a.status === 'failed'
-    ? empty('alert', 'تحلیل انجام نشد', a.error_message || 'خطای نامشخص. دوباره تلاش کنید.', { label: 'تحلیل مجدد', fn: () => api(`/api/v1/analyses/${a.id}/reanalyze`, { method: 'POST' }).then(() => load(a.unique_id)) })
+    ? failCard(a, true)
     : empty('clock', 'در حال پردازش', 'نتیجه همین‌جا ظاهر می‌شود؛ لازم نیست صفحه را باز نگه دارید.')); return; }
   if (!r.call_validity.is_analyzable) { v.append(empty('inbox', 'این تماس قابل‌تحلیل نیست', r.call_validity.reason || 'مکالمه‌ی معناداری ثبت نشده است.')); return; }
 
@@ -191,13 +219,8 @@ function renderAnalysis(a, audio) {
     best.e.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
   };
 
+  if (a.status === 'failed') v.append(failCard(a));
   v.append(hero(a, r, jump));
-  if (a.status === 'failed') {
-    const fb = el('div', 'qbar bad'); fb.append(icon('alert'));
-    const ft = el('div', 'tx'); ft.append(el('b', null, 'آخرین تحلیل ناموفق بود'), el('span', null, a.error_message || 'خطای نامشخص') , el('span', null, 'نتیجه‌ی نمایش‌داده‌شده مربوط به اجرای قبلی است.')); fb.append(ft);
-    const fr = el('button', 'btn sm primary', 'تحلیل مجدد'); fr.onclick = () => api(`/api/v1/analyses/${a.id}/reanalyze`, { method: 'POST' }).then(() => { toast('تحلیل مجدد شروع شد'); load(a.unique_id); }); fb.append(fr);
-    v.append(fb);
-  }
   const q = a.quality;
   if (q && q.level && q.level !== 'ok') {
     const qb = el('div', 'qbar ' + q.level); qb.append(icon('alert'));
@@ -277,7 +300,19 @@ function renderAnalysis(a, audio) {
   /* کوچینگ */
   const co = r.coaching || {};
   if ((co.top_3_improvements || []).length) {
-    const ol = el('ol', 'coach panel'); co.top_3_improvements.forEach((t) => { const p = parts(t), li = el('li'), bx = el('div', 'cb'); if (p.head) bx.append(el('b', null, p.head)); p.lines.forEach((l) => bx.append(el('p', null, l))); li.append(bx); ol.append(li); });
+    const ol = el('ol', 'coach panel'); const cname = Object.fromEntries((r.criteria || []).map((c) => [c.id, c.name]));
+    co.top_3_improvements.forEach((t) => {
+      const p = parts(t), li = el('li'), bx = el('div', 'cb');
+      if (p.head) { const h = el('div', 'ch'); h.append(icon('flag'), el('b', null, cname[p.head] || p.head.replace(/_/g, ' '))); bx.append(h); }
+      const seq = p.lines.map((l, i) => ({ l, k: p.kinds[i] || 'what' }));
+      const mm = (l) => { const m = l.match(/^\[?(\d{1,2}):(\d{2})\]?\s*(.*)$/s); return m ? { t: +m[1] * 60 + +m[2], q: m[3] } : null; };
+      seq.forEach(({ l, k }, i) => {
+        if (k === 'ev') { const m = mm(l); const q = el('button', 'cq'); const tm = el('span', 'tm'); tm.append(icon('play', 'fill'), document.createTextNode(m ? mmss(m.t) : '')); q.append(tm, el('span', null, (m ? m.q : l).replace(/^[«"]|[»"]$/g, ''))); if (m) q.onclick = () => jump(m.t); bx.append(q); }
+        else if (k === 'ex') { const b = el('div', 'better'); b.append(el('small', null, 'نمونه‌ی جمله‌ی بهتر'), document.createTextNode(l.replace(/^نمونه:\s*/, ''))); bx.append(b); }
+        else { const prevEv = seq.slice(0, i).some((x) => x.k === 'ev'); const d = el('div', 'cl ' + (k === 'act' || prevEv || k === 'plain' ? 'act' : 'what')); if (k !== 'plain') d.append(el('small', null, k === 'act' || prevEv ? 'چه کنید' : 'چه شد')); d.append(el('p', null, l)); bx.append(d); }
+      });
+      li.append(bx); ol.append(li);
+    });
     const cb = el('button', 'link', 'کپی برای ارسال به فروشنده'); cb.onclick = () => copy(co.top_3_improvements.map((t, i) => `${fa.format(i + 1)}. ${txt(t)}`).join('\n'), 'نکات کوچینگ کپی شد');
     v.append(secHead('flag', 'سه پیشنهاد اولویت‌دار', cb), ol);
   }
