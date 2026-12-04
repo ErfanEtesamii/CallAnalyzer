@@ -18,6 +18,9 @@ log = logging.getLogger(__name__)
 _RETRY = {429, 500, 502, 503, 504}
 
 
+from app.credit import CREDIT  # noqa: E402
+
+
 class OpenAICompatLLM:
     def __init__(self, api_key: str, *, base_url: str = "https://api.deepseek.com", key_name: str = "DEEPSEEK_API_KEY",
                  max_tokens: int | None = None, transport: httpx.AsyncBaseTransport | None = None, max_retries: int = 6,
@@ -65,6 +68,7 @@ class OpenAICompatLLM:
                                                   f"دسترسی سرور به {self.base_url} را بررسی کنید.")
                 log.warning("llm %s: http %s in %.1fs (attempt %d)", body["model"], r.status_code, time.monotonic() - t0, i + 1)
                 if r.status_code == 200:
+                    CREDIT.note_ok()
                     return r.json()
                 if r.status_code in _RETRY and i < self.max_retries:
                     wait = min(60, 5 * 2 ** i)
@@ -83,6 +87,7 @@ class OpenAICompatLLM:
                     raise LLMError("llm_rate_limit", "سقف روزانه‌ی درخواست‌های رایگان تمام شده است؛ فردا دوباره تلاش کنید یا اعتبار بخرید.")
                 if r.status_code == 401:
                     raise LLMError("llm_auth", f"کلید مدل زبانی نامعتبر است ({self.key_name}).")
+                CREDIT.note_error(r.status_code, r.text)
                 if r.status_code == 402:
                     raise LLMError("llm_balance", "اعتبار حساب مدل زبانی تمام شده است.")
                 if r.status_code == 404 or (r.status_code == 400 and "model" in r.text.lower() and "exist" in r.text.lower()):

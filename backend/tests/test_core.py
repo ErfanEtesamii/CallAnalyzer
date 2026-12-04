@@ -237,3 +237,44 @@ def test_segment_edit_roundtrip(tmp_path):
     assert g["transcript"]["segments"][0]["text"] == "سلام وقت بخیر" and g["transcript"]["segments"][0]["raw_text"] == "سلام"
     assert Transcript.from_json(g["transcript"]["segments"]).segments[0].speaker == "customer"
     assert c.post(f"/api/v1/analyses/{aid}/segments", headers=h, json={"index": 9, "text": "x"}).status_code == 404
+
+
+def test_credit_tracker_parses_quota_error():
+    from app.credit import CreditTracker
+    c = CreditTracker()
+    assert not c.note_error(500, "quota")
+    assert not c.note_error(403, "region blocked")
+    assert c.note_error(403, "pre-consume quota failed, remaining user quota: ＄0.003146, required: ＄0.005078")
+    assert c.blocked and abs(c.remaining - 0.003146) < 1e-9
+    c.note_ok()
+    assert not c.blocked
+
+
+def test_pipeline_fails_fast_when_credit_blocked(tmp_path):
+    import asyncio
+
+    from app.config import Settings
+    from app.credit import CREDIT
+    from app.db import DB
+    from app.jobs import Pipeline
+    s = Settings(storage_dir=str(tmp_path), database_url=f"sqlite:///{tmp_path}/c.db", api_token="t", stt_provider="mock")
+    db = DB(s.database_url)
+    called = []
+
+    class FakeLLM:
+        async def _post(self, body):
+            raise RuntimeError("still no credit")
+
+    class FakeAnalyzer:
+        llm = FakeLLM(); model = "m"
+
+    pipe = Pipeline(s, db, lambda: called.append(1), FakeAnalyzer(), {})
+    aid = db.create_analysis(unique_id="c1", filename="x", call_datetime="2026-01-01 10:00:00", status="queued")
+    wav = tmp_path / "x.wav"; wav.write_bytes(b"RIFF")
+    CREDIT.note_error(403, "quota failed remaining $0.001")
+    try:
+        asyncio.run(pipe.run(aid, str(wav)))
+    finally:
+        CREDIT.note_ok()
+    a = db.get(aid)
+    assert a["status"] == "failed" and a["error_code"] == "credit_low" and not called

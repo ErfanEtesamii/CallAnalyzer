@@ -14,6 +14,7 @@ import httpx
 
 from app.analysis.errors import LLMError
 from app.analysis.gemini import _extract_json
+from app.credit import CREDIT
 from app.stt.base import ProviderUnavailable, Segment, Transcript
 from app.stt.providers.gemini_provider import SYSTEM, _ctx, _dur, turns_to_segments
 from app.stt.providers.openai_provider import OnSegments, _compress, _split_wav
@@ -34,6 +35,7 @@ class ChatAudioSTT:
         self.fallback, self.transport, self.chunk_seconds = fallback, transport, chunk_seconds
         self.compress_bitrate, self.attempt_timeout = compress_bitrate, attempt_timeout
         self.name = "chat-audio"
+        self.tok_in = self.tok_out = 0
 
     def _body(self, audio: bytes, fmt: str, tail: list[Segment]) -> dict:
         text = f"<context>\n{_ctx(tail)}\n</context>\n"
@@ -53,10 +55,14 @@ class ChatAudioSTT:
                 r = await asyncio.wait_for(c.post(self.base + "/chat/completions", json=body,
                                                   headers={"Authorization": "Bearer " + self.api_key}), self.attempt_timeout + 5)
             if r.status_code >= 400:
+                CREDIT.note_error(r.status_code, r.text)
                 raise LLMError("llm_http", f"HTTP {r.status_code} از مدل رونویسی")
             j = r.json()
             text = ((j.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
             usage = j.get("usage") or {}
+            CREDIT.note_ok()
+            self.tok_in += usage.get("prompt_tokens") or 0
+            self.tok_out += usage.get("completion_tokens") or 0
             log.info("stt chat-audio usage in=%s out=%s", usage.get("prompt_tokens"), usage.get("completion_tokens"))
             try:
                 turns = _extract_json(text).get("turns", [])
@@ -68,6 +74,7 @@ class ChatAudioSTT:
 
     async def transcribe(self, wav_path: str, *, language: str = "fa", on_segments: OnSegments | None = None) -> Transcript:
         segs: list[Segment] = []
+        self.tok_in = self.tok_out = 0
         for offset, chunk_path, is_tmp in _split_wav(wav_path, self.chunk_seconds):
             small = await asyncio.to_thread(_compress, chunk_path, self.compress_bitrate) if self.compress_bitrate else None
             send, fmt = (small, "mp3") if small else (chunk_path, "wav")
@@ -93,4 +100,4 @@ class ChatAudioSTT:
             segs.extend(part)
             if part and on_segments:
                 await on_segments(part)
-        return Transcript(segs, language, self.name, raw=None)
+        return Transcript(segs, language, self.name, raw={"usage": {"in": self.tok_in, "out": self.tok_out}})

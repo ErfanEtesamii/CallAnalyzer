@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
+from app.credit import CREDIT
 from app.analysis.analyzer import Analyzer, AnthropicLLM
 from app.analysis.gemini import GeminiLLM
 from app.analysis.rubric_loader import load_rubric
@@ -195,6 +196,16 @@ def create_app(settings: Settings | None = None, llm=None, stt_factory=None) -> 
         if not a:
             raise HTTPException(404, "تحلیل یافت نشد.")
         return a
+
+    @app.get("/api/v1/credit")
+    def credit(_: str = Depends(auth)):
+        """وضعیت اعتبار: مصرف تخمینی امروز/۳۰ روز، و اگر MONTHLY_CREDIT_USD تنظیم باشد باقی‌مانده‌ی تخمینی؛ همراه آخرین خطای سهمیه."""
+        import time as _t
+        day, month = db.spend_today(), db.q("SELECT COALESCE(SUM(cost_estimate),0) s FROM usage_log WHERE created_at>=?", (_t.time() - 30 * 86400,))[0]["s"]
+        total = float(os.environ.get("CREDIT_TOPUP_USD") or 0) or None
+        spent_since = db.q("SELECT COALESCE(SUM(cost_estimate),0) s FROM usage_log WHERE created_at>=?", (float(os.environ.get("CREDIT_TOPUP_TS") or 0),))[0]["s"] if total else None
+        return {"spent_today": round(day, 4), "spent_30d": round(month, 4), "daily_budget": s.daily_budget_usd,
+                "estimated_remaining": round(total - spent_since, 4) if total else None, **CREDIT.state()}
 
     @app.get("/api/v1/analyses/by-unique-id/{uid}")
     def by_uid(uid: str, _: str = Depends(auth)):

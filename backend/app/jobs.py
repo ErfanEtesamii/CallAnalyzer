@@ -26,6 +26,9 @@ log = logging.getLogger(__name__)
 STAGE_TIMEOUT = {"preprocessing": 180, "transcribing": 1200, "analyzing": 900}
 
 
+from app.credit import CREDIT  # noqa: E402
+
+
 class PipelineError(Exception):
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -79,11 +82,26 @@ class Pipeline:
         self.db.update_analysis(aid, status=status, **kw)
         self.emit(aid, status)
 
+    async def _credit_preflight(self) -> None:
+        """اگر قبلاً خطای اعتبار دیده‌ایم، با یک درخواست یک‌توکنی بررسی می‌کنیم شارژ شده یا نه؛ قبل از رونویسی (که خرج دارد)."""
+        if not CREDIT.blocked:
+            return
+        llm = getattr(self.analyzer, "llm", None) if self.analyzer else None
+        post = getattr(llm, "_post", None)
+        if post is not None:
+            try:
+                await post({"model": self.analyzer.model, "max_tokens": 1, "temperature": 0, "messages": [{"role": "user", "content": "hi"}]})
+            except Exception:  # noqa: BLE001
+                pass
+        if CREDIT.blocked:
+            raise PipelineError("credit_low", "اعتبار سرویس مدل (گپ‌جی‌پی‌تی) تمام شده است؛ حساب را شارژ کنید و سپس «تحلیل مجدد» را بزنید.")
+
     async def run(self, aid: int, raw_path: str) -> None:
         """اجرای کامل؛ هیچ استثنایی به بیرون نشت نمی‌کند."""
         try:
             if self.db.spend_today() >= self.settings.daily_budget_usd:
                 raise PipelineError("budget_exceeded", "سقف بودجه‌ی روزانه پر شده است")
+            await self._credit_preflight()
             a = self.db.get(aid)
             self.set_status(aid, "preprocessing", error_code=None, error_message=None)  # خطای اجرای قبلی پاک شود
             proc = str(Path(raw_path).with_suffix(".proc.wav"))
@@ -106,7 +124,12 @@ class Pipeline:
                         s.speaker = k
             self.db.save_transcript(aid, tr.provider, tr.to_json(), {"speech_ratio": info.speech_ratio, "rms": info.rms,
                                                                      **({"gate": {k: v for k, v in gate.items() if k != "kinds"}} if gate else {})})
-            self.db.log_usage(aid, "stt", tr.provider, secs=info.duration, cost=0.0 if self.settings.stt_provider == "groq" else info.duration / 3600 * 0.10 if self.settings.stt_provider == "grok" else info.duration / 60 * float(os.environ.get("STT_PRICE_PER_MIN", COST["stt_per_min"])))
+            su = (tr.raw or {}).get("usage") if isinstance(tr.raw, dict) else None
+            if su and (su.get("in") or su.get("out")):  # توکن‌های واقعی پاسخ مدل صوتی؛ فقط قیمت هر میلیون توکن تخمینی/قابل‌تنظیم است
+                scost = su["in"] / 1e6 * float(os.environ.get("STT_PRICE_IN") or 0.30) + su["out"] / 1e6 * float(os.environ.get("STT_PRICE_OUT") or 2.50)
+                self.db.log_usage(aid, "stt", tr.provider, su["in"], su["out"], secs=info.duration, cost=scost)
+            else:
+                self.db.log_usage(aid, "stt", tr.provider, secs=info.duration, cost=0.0 if self.settings.stt_provider == "groq" else info.duration / 3600 * 0.10 if self.settings.stt_provider == "grok" else info.duration / 60 * float(os.environ.get("STT_PRICE_PER_MIN", COST["stt_per_min"])))
             if gate and not gate["has_conversation"]:
                 log.info("analysis %s skipped by IVR gate: words=%s ivr_ratio=%s", aid, gate["human_words"], gate["ivr_ratio"])
                 self._close_no_conversation(aid, gate["reason"])

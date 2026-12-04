@@ -400,3 +400,5 @@ nav.tabs button{font-size:11px}
 .score b{background:linear-gradient(180deg,#fff,var(--gs-c));-webkit-background-clip:text;background-clip:text;color:transparent}
 .stamp{filter:drop-shadow(0 4px 10px rgba(0,0,0,.35))}
 .lv-who span{font-weight:600;color:var(--hero-text)}
+
+.conn.warn i{background:var(--accent-500)}.conn.warn{color:var(--accent-700);background:var(--accent-50)}.conn.bad{color:var(--danger)}

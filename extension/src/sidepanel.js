@@ -192,6 +192,12 @@ function renderAnalysis(a, audio) {
   };
 
   v.append(hero(a, r, jump));
+  if (a.status === 'failed') {
+    const fb = el('div', 'qbar bad'); fb.append(icon('alert'));
+    const ft = el('div', 'tx'); ft.append(el('b', null, 'آخرین تحلیل ناموفق بود'), el('span', null, a.error_message || 'خطای نامشخص') , el('span', null, 'نتیجه‌ی نمایش‌داده‌شده مربوط به اجرای قبلی است.')); fb.append(ft);
+    const fr = el('button', 'btn sm primary', 'تحلیل مجدد'); fr.onclick = () => api(`/api/v1/analyses/${a.id}/reanalyze`, { method: 'POST' }).then(() => { toast('تحلیل مجدد شروع شد'); load(a.unique_id); }); fb.append(fr);
+    v.append(fb);
+  }
   const q = a.quality;
   if (q && q.level && q.level !== 'ok') {
     const qb = el('div', 'qbar ' + q.level); qb.append(icon('alert'));
@@ -570,11 +576,18 @@ chrome.storage.onChanged.addListener((ch) => {
   if (ch.theme) applyTheme(ch.theme.newValue); if (ch.sellersText) SELLERS = CASettings.parseSellers(ch.sellersText.newValue);
   if (ch.focusUid && tab === 'analysis') load(ch.focusUid.newValue); if (ch.jobs) { followNewJob(ch.jobs.newValue || {}); if (tab === 'queue') renderQueue(); else updateBadge(Object.values(ch.jobs.newValue || {}).filter((j) => ['queued', 'downloading', 'uploading', 'processing'].includes(j.state)).length); }
 });
-(async () => {
+async function refreshConn() {
   const r = await api('/health'); const c = $('#conn');
-  if (r.error) { c.className = 'conn bad'; c.lastChild.textContent = r.code === 'no_config' ? 'تنظیم نشده' : r.code === 'auth' ? 'توکن نادرست' : 'قطع'; c.title = r.error + ' (برای باز کردن تنظیمات بزنید)'; c.style.cursor = 'pointer'; c.onclick = () => chrome.runtime.openOptionsPage(); }
-  else { c.className = 'conn ok'; c.lastChild.textContent = 'متصل'; }
-})();
+  if (r.error) { c.className = 'conn bad'; c.lastChild.textContent = r.code === 'no_config' ? 'تنظیم نشده' : r.code === 'auth' ? 'توکن نادرست' : 'قطع'; c.title = r.error + ' (برای باز کردن تنظیمات بزنید)'; c.style.cursor = 'pointer'; c.onclick = () => chrome.runtime.openOptionsPage(); return; }
+  c.className = 'conn ok'; c.lastChild.textContent = 'متصل'; c.title = ''; c.style.cursor = ''; c.onclick = null;
+  const cr = await api('/api/v1/credit'); const d = cr.data; if (!d) return;
+  const usd = (x) => '$' + fa1.format(x);
+  c.title = 'مصرف امروز ≈ ' + usd(d.spent_today) + ' · ۳۰ روز ≈ ' + usd(d.spent_30d) + (d.estimated_remaining != null ? ' · اعتبار باقی‌مانده ≈ ' + usd(d.estimated_remaining) : '');
+  if (d.blocked) { c.className = 'conn bad'; c.lastChild.textContent = 'اعتبار تمام شد'; c.title = 'اعتبار گپ‌جی‌پی‌تی تمام شده؛ شارژ کنید.' + (d.remaining_usd != null ? ' (باقی‌مانده ' + usd(d.remaining_usd) + ')' : ''); }
+  else if (d.estimated_remaining != null && d.estimated_remaining < 0.5) { c.className = 'conn warn'; c.lastChild.textContent = 'اعتبار کم ' + usd(Math.max(0, d.estimated_remaining)); }
+  else if (d.estimated_remaining != null) c.lastChild.textContent = 'اعتبار ' + usd(d.estimated_remaining);
+}
+refreshConn(); setInterval(() => { if (!document.hidden) refreshConn(); }, 60000);
 buildNav();
 addEventListener('keydown', (e) => {
   if (e.altKey && /^[1-5]$/.test(e.key)) { e.preventDefault(); setTab(TABS[+e.key - 1][0]); }

@@ -64,6 +64,7 @@
       const p = m.path;
       if (q.get('setup')) return { error: 'آدرس سرور و توکن را در تنظیمات وارد کنید.', code: 'no_config' };
       if (p === '/health') return { data: { ok: true } };
+      if (p === '/api/v1/credit') return { data: { spent_today: 0.05, spent_30d: 1.2, blocked: q.get('blocked') === '1', estimated_remaining: q.get('low') ? 0.3 : 6.4, remaining_usd: 0.003 } };
       if (q.get('empty') && p.startsWith('/api/v1/sellers')) return { data: [] };
       if (p.startsWith('/api/v1/analyses/by-unique-id') || p === '/api/v1/analyses/1') return { data: analysis };
       if (p.startsWith('/api/v1/analyses?')) return { data: { items: q.get('empty') ? [] : history } };
