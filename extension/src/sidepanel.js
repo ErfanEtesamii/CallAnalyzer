@@ -636,7 +636,7 @@ function drawWallet(d) {
   const pct = w && w.limit_usd ? Math.max(0, rem) / w.limit_usd : 1;
   const head = el('button', 'wl-head', null, { 'aria-expanded': String(walletOpen), 'aria-controls': 'wl-body' });
   const gauge = el('span', 'wl-gauge'); gauge.append(ring(pct, tone)); const gi = el('span', 'gi'); gi.append(icon('wallet')); gauge.append(gi);
-  const tx = el('span', 'wl-tx'); tx.append(el('small', null, 'کیف پول سرویس API'), ltr(money(Math.max(0, rem == null ? 0 : rem)), 'wl-amt'));
+  const tx = el('span', 'wl-tx'); tx.append(el('small', null, 'حساب API'), ltr(money(Math.max(0, rem == null ? 0 : rem)), 'wl-amt'));
   const side = el('span', 'wl-side'); side.append(el('span', 'wl-pill', d.blocked ? 'تمام شد' : tone === 'warn' ? 'رو به اتمام' : 'کافی'), el('span', 'wl-more', walletOpen ? 'بستن جزئیات' : 'جزئیات'));
   head.append(gauge, tx, side, icon('chevron', 'chev'));
   const body = el('div', 'wl-body', null, { id: 'wl-body' });
