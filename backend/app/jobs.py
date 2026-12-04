@@ -157,6 +157,10 @@ class Pipeline:
         if getattr(stt, "supports_live", False):
             tr = await stt.transcribe(proc, language="fa", on_segments=on_segments)
             tr.diarized = labeler.llm_batches > 0 or getattr(stt, "labels_speakers", False)
+            if not tr.diarized and getattr(labeler, "llm", None) is None and await self._apply_global_roles(aid, tr):
+                # حباب‌های زنده با نقش heuristic منتشر شده بودند؛ حالا با نقش و متن اصلاح‌شده جایگزین می‌شوند
+                self.live.reset(aid)
+                self.live.append(aid, tr.segments)
             return tr
         tr = await stt.transcribe(proc, language="fa")
         for s in tr.segments:
@@ -169,34 +173,40 @@ class Pipeline:
             self.live.append(aid, tr.segments)
         else:
             # STT بدون تفکیک گوینده: نقش‌ها را یک‌بار از روی کل گفتگو تعیین می‌کنیم (دقیق‌تر از حدس دسته‌ای/نفر-اول=کارشناس)
-            gl = getattr(self.analyzer, "llm", None) if self.analyzer else None
-            labels = None
-            if gl is not None and os.environ.get("IVR_GATE", "1") != "0" and not assess_conversation(tr.segments)["has_conversation"]:
-                gl = None  # تلفن گویا/موسیقی: هیچ توکنی برای نقش‌دهی هم خرج نمی‌شود
-                labeler = SpeakerLabeler(None, label_model(self.settings))
-            if gl is not None and tr.segments and os.environ.get("GLOBAL_ROLES", "1") != "0":
-                try:
-                    direction = (self.db.get(aid) or {}).get("direction") or "out"
-                    vf = Path("domain_vocab.txt")
-                    vocab = vf.read_text(encoding="utf-8").replace("\n", "، ")[:600] if vf.exists() else ""
-                    labels = await assign_roles(gl, label_model(self.settings), tr.segments, direction, vocab=vocab,
-                                                refine=os.environ.get("REFINE_TRANSCRIPT", "1") != "0")
-                except Exception as e:  # noqa: BLE001 — خطا نباید پایپ‌لاین را بشکند
-                    log.warning("global role assignment failed (%s); using heuristic", type(e).__name__)
-            if gl is not None and not labels:
-                log.warning("analysis %s: role assignment gave no valid result; using heuristic roles", aid)
-            if labels:
-                for s, (lb, tx) in zip(tr.segments, labels, strict=True):
-                    s.speaker = lb
-                    if tx != s.text:  # ویرایش املایی؛ متن اصلی STT برای بازبینی می‌ماند
-                        s.raw_text, s.text = s.text, tx
-                tr.diarized = True
-            else:
+            if not await self._apply_global_roles(aid, tr):
+                labeler = SpeakerLabeler(None, label_model(self.settings)) if labeler is None else labeler
                 for i in range(0, len(tr.segments), 12):
                     await labeler.label(tr.segments[i:i + 12])
                 tr.diarized = labeler.llm_batches > 0
             self.live.append(aid, tr.segments)
         return tr
+
+    async def _apply_global_roles(self, aid: int, tr: Transcript) -> bool:
+        """نقش‌ها + ویرایش املایی با دیدن کل تماس (دسته‌ای و موازی). True اگر اعمال شد؛ تلفن گویا/خطا → False و فراخوان heuristic می‌گیرد."""
+        gl = getattr(self.analyzer, "llm", None) if self.analyzer else None
+        if gl is None or not tr.segments or os.environ.get("GLOBAL_ROLES", "1") == "0":
+            return False
+        if os.environ.get("IVR_GATE", "1") != "0" and not assess_conversation(tr.segments)["has_conversation"]:
+            return False  # تلفن گویا/موسیقی: هیچ توکنی برای نقش‌دهی هم خرج نمی‌شود
+        labels = None
+        try:
+            direction = (self.db.get(aid) or {}).get("direction") or "out"
+            vf = Path("domain_vocab.txt")
+            vocab = vf.read_text(encoding="utf-8").replace("\n", "، ")[:600] if vf.exists() else ""
+            labels = await assign_roles(gl, label_model(self.settings), tr.segments, direction, vocab=vocab,
+                                        refine=os.environ.get("REFINE_TRANSCRIPT", "1") != "0")
+        except Exception as e:  # noqa: BLE001 — خطا نباید پایپ‌لاین را بشکند
+            log.warning("global role assignment failed (%s); using heuristic", type(e).__name__)
+        if not labels:
+            log.warning("analysis %s: role assignment gave no valid result; using heuristic roles", aid)
+            return False
+        for s, (lb, tx) in zip(tr.segments, labels, strict=True):
+            s.speaker = lb
+            if tx != s.text:  # ویرایش املایی؛ متن اصلی STT برای بازبینی می‌ماند
+                s.raw_text, s.text = s.text, tx
+        tr.diarized = True
+        log.info("analysis %s: roles assigned for %d segments", aid, len(tr.segments))
+        return True
 
     def _close_no_conversation(self, aid: int, reason: str) -> None:
         res = {"schema_version": "1.0", "rubric_version": self.analyzer.rubric.version,

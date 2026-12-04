@@ -402,3 +402,35 @@ def test_openai_compat_retries_without_json_mode_and_daily_limit():
     with pytest.raises(LLMError) as ei:
         run(day.call_tool(system=[{"type": "text", "text": "s"}], user="u", tool={"name": "t", "input_schema": {}}, model="m", temperature=0))
     assert ei.value.code in {"llm_rate_limit", "llm_http"}
+
+
+def test_live_path_applies_global_roles_when_live_llm_off(tmp_path, monkeypatch):
+    """Groq (live) + LIVE_LLM=0: حباب‌های زنده heuristic‌اند ولی بعد از رونویسی نقش و املا یک‌جا با کل گفتگو اصلاح می‌شود."""
+    import re
+
+    monkeypatch.setenv("LIVE_LLM", "0")
+
+    class GlobalLLM(RouterLLM):
+        async def call_tool(self, *, system, user, tool, model, temperature):
+            if tool["name"] == "refine_turns":
+                self.label_calls += 1
+                lines = re.findall(r"^\d+\. (.*)$", user, flags=re.M)
+                return {"turns": [{"i": i + 1, "speaker": CUSTOMER if i % 2 == 0 else SELLER,
+                                   "text": ln + "،", "legible": True} for i, ln in enumerate(lines)]}, {}
+            return await super().call_tool(system=system, user=user, tool=tool, model=model, temperature=temperature)
+
+    s = Settings(storage_dir=str(tmp_path), min_speech_ratio=0.15)
+    db = DB(":memory:")
+    stt, llm = ChunkedSTT(), GlobalLLM()
+    p = Pipeline(s, db, lambda: stt, Analyzer(RUBRIC, llm, "m"))
+    wav = tmp_path / "a.wav"
+    _tone(wav, 3, 0.5)
+    aid = db.create_analysis(unique_id="2.2", filename="f.wav", seller_ext="14", seller_name="x", direction="out",
+                             call_datetime="2026-11-17T13:42:41")
+    run(p.run(aid, str(wav)))
+    assert db.get(aid)["status"] == "done"
+    tr = db.get_transcript(aid)
+    assert [x["speaker"] for x in tr["segments"]] == [CUSTOMER, SELLER, CUSTOMER]
+    assert all(x["raw_text"] for x in tr["segments"])
+    assert [r["speaker"] for r in p.live.get(aid)] == [CUSTOMER, SELLER, CUSTOMER]
+    assert p.live.get(aid)[0]["text"].endswith("،")
