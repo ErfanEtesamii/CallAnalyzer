@@ -615,17 +615,40 @@ chrome.storage.onChanged.addListener((ch) => {
   if (ch.focusUid && tab === 'analysis') load(ch.focusUid.newValue); if (ch.jobs) { followNewJob(ch.jobs.newValue || {}); if (tab === 'queue') renderQueue(); else updateBadge(Object.values(ch.jobs.newValue || {}).filter((j) => ['queued', 'downloading', 'uploading', 'processing'].includes(j.state)).length); }
 });
 const money = (x) => '$' + new Intl.NumberFormat('fa-IR', { minimumFractionDigits: x < 1 ? 3 : 2, maximumFractionDigits: x < 1 ? 3 : 2 }).format(x);
+let walletOpen = false, lastCredit = null;
+chrome.storage.local.get('walletOpen').then((x) => { walletOpen = !!x.walletOpen; if (lastCredit) drawWallet(lastCredit); });
+function drawWallet(d) {
+  const box = $('#wallet'); lastCredit = d;
+  const w = d && d.wallet, rem = w ? w.balance_usd : d && d.estimated_remaining;
+  if (!d || (rem == null && !d.blocked)) { box.hidden = true; return; }
+  const tone = d.blocked ? 'bad' : rem < 0.5 ? 'warn' : 'ok';
+  box.hidden = false; box.className = 'wallet ' + tone + (walletOpen ? ' open' : '');
+  const head = el('button', 'wl-head', null, { 'aria-expanded': String(walletOpen), 'aria-controls': 'wl-body' });
+  const ic = el('span', 'wl-ic'); ic.append(icon('wallet'));
+  const tx = el('span', 'wl-tx'); tx.append(el('small', null, 'کیف پول گپ‌جی‌پی‌تی'), el('b', 'wl-amt', money(Math.max(0, rem == null ? 0 : rem))));
+  const pill = el('span', 'wl-pill', d.blocked ? 'تمام شد' : tone === 'warn' ? 'رو به اتمام' : 'کافی');
+  head.append(ic, tx, pill, icon('chevron', 'chev'));
+  const body = el('div', 'wl-body', null, { id: 'wl-body' });
+  if (w && w.limit_usd) {
+    const pct = Math.min(100, Math.max(0, w.used_usd / w.limit_usd * 100));
+    const bar = el('div', 'wl-bar'), fill = el('i'); fill.style.width = pct + '%'; bar.append(fill);
+    const cap = el('div', 'wl-cap'); cap.append(el('span', null, fa.format(Math.round(pct)) + '٪ مصرف‌شده'), el('span', null, 'از ' + money(w.limit_usd)));
+    body.append(bar, cap);
+  }
+  const grid = el('div', 'wl-grid');
+  const stat = (k, v) => { const c = el('div', 'wl-st'); c.append(el('small', null, k), el('b', null, v)); grid.append(c); };
+  if (w) stat('مصرف‌شده از سقف', money(w.used_usd));
+  stat('مصرف امروز', money(d.spent_today)); stat('۳۰ روز اخیر', money(d.spent_30d));
+  if (rem != null && !d.blocked) stat('حدود تماس باقی‌مانده', '≈ ' + fa.format(Math.floor(rem / 0.01)));
+  body.append(grid, el('p', 'wl-note', d.blocked ? 'اعتبار تمام شده است. حساب را شارژ کنید، سپس روی تحلیل‌های ناموفق «تحلیل مجدد» بزنید.' : 'تعداد تماس با فرض تقریبی یک سنت برای هر تماس دو دقیقه‌ای حساب شده است. هر ۲۰ ثانیه به‌روز می‌شود.'));
+  head.onclick = () => { walletOpen = !walletOpen; box.classList.toggle('open', walletOpen); head.setAttribute('aria-expanded', String(walletOpen)); chrome.storage.local.set({ walletOpen }); };
+  box.replaceChildren(head, body);
+}
 async function refreshConn() {
   const r = await api('/health'); const c = $('#conn');
-  if (r.error) { c.className = 'conn bad'; c.replaceChildren(el('i'), el('span', null, r.code === 'no_config' ? 'تنظیم نشده' : r.code === 'auth' ? 'توکن نادرست' : 'قطع')); c.title = r.error + ' (برای باز کردن تنظیمات بزنید)'; c.style.cursor = 'pointer'; c.onclick = () => chrome.runtime.openOptionsPage(); return; }
+  if (r.error) { c.className = 'conn bad'; c.replaceChildren(el('i'), el('span', null, r.code === 'no_config' ? 'تنظیم نشده' : r.code === 'auth' ? 'توکن نادرست' : 'قطع')); c.title = r.error + ' (برای باز کردن تنظیمات بزنید)'; c.style.cursor = 'pointer'; c.onclick = () => chrome.runtime.openOptionsPage(); drawWallet(null); return; }
   c.className = 'conn ok'; c.replaceChildren(el('i'), el('span', null, 'متصل')); c.title = 'برای به‌روزرسانی بزنید'; c.style.cursor = 'pointer'; c.onclick = () => { refreshConn(); toast('به‌روز شد'); };
-  const cr = await api('/api/v1/credit'); const d = cr.data; if (!d) return;
-  const w = d.wallet; const rem = w ? w.balance_usd : d.estimated_remaining;
-  const base = 'مصرف امروز ≈ ' + money(d.spent_today) + ' · ۳۰ روز ≈ ' + money(d.spent_30d);
-  if (rem == null && !d.blocked) { c.title = base; return; }
-  c.replaceChildren(icon('wallet'), el('span', null, d.blocked ? 'اعتبار تمام شد' : money(Math.max(0, rem))));
-  c.className = 'conn wallet ' + (d.blocked ? 'bad' : rem < 0.5 ? 'warn' : 'ok');
-  c.title = (w ? 'کیف پول گپ‌جی‌پی‌تی: ' + money(w.balance_usd) + ' از ' + money(w.limit_usd) + '\n' : '') + base + (d.blocked ? '\nشارژ کنید و تحلیل مجدد بزنید.' : '') + '\n(برای به‌روزرسانی بزنید)';
+  const cr = await api('/api/v1/credit'); drawWallet(cr.data || null);
 }
 refreshConn(); setInterval(() => { if (!document.hidden) refreshConn(); }, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshConn(); });
 buildNav();
