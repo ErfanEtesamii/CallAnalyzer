@@ -151,7 +151,8 @@ _REFINE_SYSTEM = (
 _REFINE_TOOL = {"name": "refine_turns", "description": "نقش و متن ویرایش‌شده‌ی هر نوبت",
                 "input_schema": {"type": "object", "required": ["turns"], "properties": {"turns": {"type": "array", "items": {
                     "type": "object", "required": ["speaker", "text"],
-                    "properties": {"speaker": {"type": "string", "enum": [SELLER, CUSTOMER, IVR, MUSIC]}, "text": {"type": "string"}}}}}}}
+                    "properties": {"speaker": {"type": "string", "enum": [SELLER, CUSTOMER, IVR, MUSIC]}, "text": {"type": "string"},
+                                   "legible": {"type": "boolean"}, "i": {"type": "integer"}}}}}}}
 
 
 def _is_spk(x: str | None) -> bool:
@@ -254,6 +255,7 @@ _ROLES_SYSTEM = (
 _EDIT_RULES = (
     "علاوه بر نقش، متن هر قطعه را ویرایش املایی و نگارشی کن: فقط غلط‌های شنیداری/املایی آشکار را با کمک بافت گفتگو و واژگان تخصصی درست کن، نیم‌فاصله و علائم نگارشی بگذار. "
     "هرگز مطلب اضافه نکن، هیچ کلمه‌ای را حذف نکن، اعداد و نام‌ها را تغییر نده و جمله‌ی نامفهوم را حدس نزن؛ اگر مطمئن نیستی همان متن اصلی را عیناً نگه دار. "
+    "برای هر قطعه legible را هم بده: false فقط وقتی قطعه کلمات ساختگی/بی‌معنی دارد و با هیچ ویرایش املایی جمله‌ی معنادار فارسی نمی‌شود (توهم گفتار-به-متن)؛ جمله‌ی کوتاه ولی معنادار یا قابل‌اصلاح legible=true است. "
 )
 
 
@@ -262,34 +264,78 @@ def _same_numbers(a: str, b: str) -> bool:
     return _re.findall(r"[0-9۰-۹]+", a) == _re.findall(r"[0-9۰-۹]+", b)
 
 
-async def assign_roles(llm, model: str, segs: list[Segment], direction: str = "out", *, vocab: str = "",
-                       refine: bool = False) -> list[tuple[str, str]] | None:
-    """یک فراخوانی برای کل تماس: نقش هر قطعه (و در صورت refine، ویرایش املایی متن). None اگر پاسخ نامعتبر بود."""
-    if not segs:
-        return None
+async def _assign_range(llm, model, segs, lo, hi, direction, vocab, refine):
+    """قطعه‌های lo..hi (۰‌پایه، hi انحصاری) را با دیدن کل رونوشت برچسب می‌زند. خروجی: [(نقش, متن، legible)]؛ خطا → ValueError(دلیل)."""
     numbered = "\n".join(f"{i + 1}. {s.text}" for i, s in enumerate(segs))
     voc = f"<واژگان>{vocab}</واژگان>\n" if vocab else ""
+    scope = (f"فقط قطعه‌های {lo + 1} تا {hi} را برگردان ({hi - lo} عنصر، هرکدام با فیلد i برابر شماره‌ی قطعه)."
+             if (hi - lo) < len(segs) else f"فقط {len(segs)} عنصر برگردان (هرکدام با فیلد i برابر شماره‌ی قطعه).")
     user = (f"{voc}<جهت_تماس>{'خروجی (کارشناس زنگ زده است)' if direction == 'out' else 'ورودی'}</جهت_تماس>\n"
-            f"<رونوشت>\n{numbered}\n</رونوشت>\nفقط {len(segs)} عنصر برگردان.")
+            f"<رونوشت>\n{numbered}\n</رونوشت>\n{scope}")
     system = _ROLES_SYSTEM.replace("{EDIT}", _EDIT_RULES if refine else "").replace("{KEY}", "turns" if refine else "labels")
     tool = _REFINE_TOOL if refine else _TOOL
     out, _usage = await llm.call_tool(system=[{"type": "text", "text": system}], user=user, tool=tool,
                                       model=model, temperature=0.0)
     items = out.get("turns" if refine else "labels") if isinstance(out, dict) else None
-    if not isinstance(items, list) or len(items) != len(segs):
-        return None
-    res: list[tuple[str, str]] = []
-    for s, it in zip(segs, items, strict=True):
+    if not isinstance(items, list):
+        raise ValueError("no list in model output")
+    want = hi - lo
+    by_i: dict[int, Any] = {}
+    if items and all(isinstance(x, dict) and isinstance(x.get("i"), int) for x in items):
+        by_i = {x["i"] - 1: x for x in items}
+        if any(k not in by_i for k in range(lo, hi)):
+            raise ValueError(f"missing indexes (got {len(items)} of {want})")
+    elif len(items) == want:
+        by_i = {lo + k: x for k, x in enumerate(items)}
+    else:
+        raise ValueError(f"length mismatch: got {len(items)}, need {want}")
+    res = []
+    for k in range(lo, hi):
+        it = by_i[k]
         role = str((it.get("speaker") if isinstance(it, dict) else it) or "").strip().lower()
         if role not in _ALLOWED:
-            return None
-        text = s.text
+            raise ValueError(f"bad role {role!r} at {k + 1}")
+        text, legible = segs[k].text, True
         if refine and isinstance(it, dict):
             tx = str(it.get("text") or "").strip()
             # محافظ: طول معقول و اعداد دست‌نخورده؛ وگرنه متن اصلی می‌ماند
-            if tx and 0.6 <= len(tx) / max(1, len(s.text)) <= 1.6 and _same_numbers(s.text, tx):
+            if tx and 0.6 <= len(tx) / max(1, len(segs[k].text)) <= 1.6 and _same_numbers(segs[k].text, tx):
                 text = tx
-        res.append((role, text))
+            legible = it.get("legible") is not False
+        res.append((role, text, legible))
+    return res
+
+
+async def assign_roles(llm, model: str, segs: list[Segment], direction: str = "out", *, vocab: str = "",
+                       refine: bool = False, batch: int | None = None) -> list[tuple[str, str]] | None:
+    """نقش هر قطعه (و در صورت refine، ویرایش املایی) با دیدن کل تماس. قطعه‌ها دسته‌دسته و موازی پردازش می‌شوند
+    (خروجی کوتاه‌تر = سریع‌تر و هر خطا فقط یک دسته را درگیر می‌کند؛ هر دسته یک بار تکرار می‌شود). None اگر نامعتبر بود."""
+    import asyncio
+    if not segs:
+        return None
+    bs = batch or int(os.environ.get("ROLE_BATCH", "12"))
+    ranges = [(i, min(i + bs, len(segs))) for i in range(0, len(segs), bs)] if refine else [(0, len(segs))]
+
+    async def one(lo, hi):
+        err = None
+        for attempt in (1, 2):
+            try:
+                return await _assign_range(llm, model, segs, lo, hi, direction, vocab, refine)
+            except Exception as e:  # noqa: BLE001
+                err = e
+                log.warning("assign_roles %d-%d attempt %d failed: %s: %s", lo + 1, hi, attempt, type(e).__name__, e)
+        raise err  # type: ignore[misc]
+
+    try:
+        parts = await asyncio.gather(*(one(lo, hi) for lo, hi in ranges))
+    except Exception:  # noqa: BLE001 — دلیل قبلاً لاگ شده؛ فراخوان به روش ابتکاری برمی‌گردد
+        return None
+    flat = [x for part in parts for x in part]
+    res = [(r, t) for r, t, _ in flat]
+    illegible = {i for i, (r, _t, ok) in enumerate(flat) if not ok and r in (SELLER, CUSTOMER)}
+    # قطعه‌های توهمی با «[نامفهوم]» جایگزین می‌شوند تا به تحلیل نروند؛ اگر بیش از ۴۰٪ قطعه‌ها باشد پرچم نادیده گرفته می‌شود
+    if illegible and len(illegible) <= 0.4 * len(segs):
+        res = [(r, "[نامفهوم]" if i in illegible else t) for i, (r, t) in enumerate(res)]
     return res
 
 

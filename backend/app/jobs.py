@@ -183,6 +183,8 @@ class Pipeline:
                                                 refine=os.environ.get("REFINE_TRANSCRIPT", "1") != "0")
                 except Exception as e:  # noqa: BLE001 — خطا نباید پایپ‌لاین را بشکند
                     log.warning("global role assignment failed (%s); using heuristic", type(e).__name__)
+            if gl is not None and not labels:
+                log.warning("analysis %s: role assignment gave no valid result; using heuristic roles", aid)
             if labels:
                 for s, (lb, tx) in zip(tr.segments, labels, strict=True):
                     s.speaker = lb
