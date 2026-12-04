@@ -633,3 +633,15 @@ header.top{gap:4px;padding-inline:12px}
 .wl-note{margin-top:8px;font-size:11px;line-height:1.7}.wl-note svg{width:14px;height:14px;margin-top:3px}
 @media (max-width:340px){.wl-grid{grid-template-columns:1fr 1fr}}
 .wl-st.hl{grid-column:1/-1;flex-direction:row;align-items:center}.wl-st.hl .st{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+
+/* ---- کیف پول: همه در یک راستا ---- */
+.wl-head{align-items:center}
+.wl-tx{display:flex;flex-direction:row;align-items:center;gap:10px;flex:1;min-width:0}
+.wl-tx small{font-size:12.5px;white-space:nowrap;line-height:1}
+.wl-amt{font-size:20px;line-height:1;white-space:nowrap;text-align:start}
+.wl-side{display:flex;align-items:center;gap:0}
+.wl-pill{line-height:1.7}
+.wl-tx small{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}.wl-amt,.wl-pill,.wl-gauge{flex:none}
+@media (max-width:370px){.wl-head{gap:8px;padding-inline:10px}.wl-tx{gap:6px}.wl-tx small{font-size:11px}.wl-amt{font-size:17px}.wl-pill{font-size:10.5px;padding-inline:8px}.wl-gauge{width:34px;height:34px}}
+@media (max-width:370px){#refresh{display:none}header.top{padding-inline:8px}.conn{padding:2px 8px}}
+html,body{overflow-x:hidden}
