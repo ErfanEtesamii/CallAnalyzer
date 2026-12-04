@@ -683,3 +683,7 @@ html,body{overflow-x:hidden}
 .think.has-pct .pct{font-weight:800;color:var(--brand-600);font-variant-numeric:tabular-nums;margin-inline-start:6px}
 .think .bar i{transition:width .6s ease}
 @media (max-width:370px){.tiles.four{grid-template-columns:repeat(2,1fr)}}
+.fcard.errc{border-inline-start:4px solid #cc3e39}
+.ec-ic{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:12px;background:#fdecea;color:#b83a35;flex:none}
+.ec-ic svg{width:17px;height:17px}
+.ec-h{color:var(--ink-2,#556)}

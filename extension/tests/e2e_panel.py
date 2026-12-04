@@ -22,11 +22,12 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append(str(e)))
 
     pg.goto(URL + "?tab=attention"); pg.wait_for_selector(".fcard", timeout=8000)
-    check("attention: follow-up card", pg.locator(".fcard").count() == 2)
+    check("attention: follow-up card", pg.locator(".fcard:not(.errc)").count() == 2)
     check("attention: tiles show 4", pg.locator(".tiles.four .tile").count() == 4)
-    pg.locator(".fcard .btn.primary").first.click(); pg.wait_for_timeout(600)
+    pg.locator(".fcard:not(.errc) .btn.primary").first.click(); pg.wait_for_timeout(600)
+    check("attention: short error cards", pg.locator(".fcard.errc").count() == 2 and "pre-consume" not in pg.inner_text("#view"))
     check("attention: mark-done posts", any("/followups/" in x[0] and x[0].endswith("/done") for x in pg.evaluate("window.__posts||[]")))
-    check("attention: card removed", pg.locator(".fcard").count() == 1)
+    check("attention: card removed", pg.locator(".fcard:not(.errc)").count() == 1)
 
     pg.goto(URL + "?tab=compare"); pg.wait_for_selector(".wk-card", timeout=8000)
     check("weekly: seller cards", pg.locator(".wk-card").count() == 2)

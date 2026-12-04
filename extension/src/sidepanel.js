@@ -628,7 +628,13 @@ async function renderAttention() {
   if (O.length) { v.append(secHead('flag', 'اعتراض‌های بی‌پاسخ')); const l = el('div', 'fstack'); O.forEach((a) => l.append(card(a, a.kind, [['q', a.quote ? '«' + a.quote + '»' : ''], ['what', (a.type ? 'نوع: ' + a.type : '') + (a.timestamp ? ' · دقیقه ' + a.timestamp : '')]]))); v.append(l); }
   const row = (a, tag) => { const b = el('button', 'item'); b.append(a.grade ? el('span', 'mini s-' + a.grade, a.grade) : el('span', 'mini none', '!')); const g = el('div', 'grow'); g.append(el('span', 'nm', sellerName(a))); const sb = el('span', 'sb'); sb.append(el('span', 'ltr', a.dst_masked || ''), document.createTextNode('  ' + dateFa(a.call_datetime))); g.append(sb, el('span', 'chip warm', tag)); b.append(g, el('span', 'num', a.overall_score != null ? fa.format(Math.round(a.overall_score)) : '—')); b.onclick = () => open(a); return b; };
   if (low.length) { v.append(secHead('trend', 'تماس‌های با امتیاز پایین')); const l = el('div', 'list'); low.forEach((a) => l.append(row(a, 'نیاز به کوچینگ'))); v.append(l); }
-  if (fails.length) { v.append(secHead('alert', 'پردازش ناموفق')); const l = el('div', 'list'); fails.forEach((a) => l.append(row(a, errInfo(a.error_code, a.error_message).t))); v.append(l); }
+  if (fails.length) { v.append(secHead('alert', 'پردازش ناموفق')); const l = el('div', 'fstack'); fails.forEach((a) => {
+    const i = errInfo(a.error_code, a.error_message), c = el('div', 'fcard errc'); const top = el('div', 'fc-h'); const ic = el('span', 'ec-ic'); ic.append(icon(i.ic));
+    const nm = el('div', 'fc-nm'); nm.append(el('b', null, i.t)); const sb = el('span', 'sb'); sb.append(document.createTextNode(who(a) + ' · '), el('span', 'ltr', a.dst_masked || ''), document.createTextNode(' · ' + dateFa(a.call_datetime))); nm.append(sb);
+    top.append(ic, nm); c.append(top, el('p', 'fc-l ec-h', i.h));
+    const r2 = el('div', 'btns'); const rt = el('button', 'btn sm primary'); rt.append(icon('refresh'), document.createTextNode('تحلیل مجدد'));
+    rt.onclick = async () => { rt.disabled = true; const x = await api(`/api/v1/analyses/${a.id}/reanalyze`, { method: 'POST' }); if (x.error) { toast(x.error); rt.disabled = false; return; } c.classList.add('gone'); setTimeout(() => { c.remove(); toast('تحلیل مجدد شروع شد'); }, 260); };
+    const o = el('button', 'btn sm'); o.append(icon('eye'), document.createTextNode('باز کردن')); o.onclick = () => open(a); r2.append(rt, o); c.append(r2); l.append(c); }); v.append(l); }
 }
 
 /* ---------- ناوبری ---------- */
