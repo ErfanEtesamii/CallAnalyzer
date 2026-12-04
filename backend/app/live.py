@@ -356,4 +356,4 @@ def add_routes(app, pipe, auth, owned) -> None:
         a = owned(aid)
         segs = pipe.live.get(aid, after)
         return {"status": a["status"], "duration": a.get("real_duration"), "error_message": a.get("error_message"),
-                "after": after, "next": (segs[-1]["i"] + 1) if segs else after, "segments": segs}
+                "progress": pipe.progress.get(aid), "after": after, "next": (segs[-1]["i"] + 1) if segs else after, "segments": segs}

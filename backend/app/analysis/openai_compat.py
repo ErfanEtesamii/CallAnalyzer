@@ -19,6 +19,7 @@ _RETRY = {429, 500, 502, 503, 504}
 
 
 from app.credit import CREDIT  # noqa: E402
+from app.progress import progress_cb  # noqa: E402
 
 
 class OpenAICompatLLM:
@@ -42,6 +43,33 @@ class OpenAICompatLLM:
         except ValueError:
             log.error("LLM_EXTRA_BODY is not a JSON object; ignored")
             self.extra_body = {}
+
+    async def _post_stream(self, body: dict, cb) -> dict:
+        """همان درخواست با stream: پاسخ تکه‌تکه می‌رسد و cb(تعداد نویسه) صدا زده می‌شود؛ خروجی هم‌شکل پاسخ غیر stream است. هر مشکلی → استثنا (فراخوان به _post برمی‌گردد)."""
+        body2 = {**body, "stream": True, "stream_options": {"include_usage": True}}
+        parts: list[str] = []; usage: dict = {}; finish = None; n = 0
+        async with httpx.AsyncClient(timeout=httpx.Timeout(self.timeout, connect=min(20.0, self.timeout)), transport=self.transport) as c:
+            async with c.stream("POST", f"{self.base_url}/chat/completions", json=body2, headers={"Authorization": f"Bearer {self.api_key}"}) as r:
+                if r.status_code != 200:
+                    raise RuntimeError(f"stream http {r.status_code}")
+                async for line in r.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    d = line[5:].strip()
+                    if d == "[DONE]":
+                        break
+                    j = json.loads(d)
+                    if j.get("usage"):
+                        usage = j["usage"]
+                    ch = (j.get("choices") or [{}])[0]
+                    t = (ch.get("delta") or {}).get("content") or ""
+                    if t:
+                        parts.append(t); n += len(t); cb(n)
+                    finish = ch.get("finish_reason") or finish
+        if not parts:
+            raise RuntimeError("empty stream")
+        CREDIT.note_ok()
+        return {"choices": [{"message": {"content": "".join(parts)}, "finish_reason": finish or "stop"}], "usage": usage}
 
     async def _post(self, body: dict) -> dict:
         async with httpx.AsyncClient(timeout=httpx.Timeout(self.timeout, connect=min(20.0, self.timeout)), transport=self.transport) as c:  # اتصال گیرکرده نباید ۵ دقیقه صبر کند
@@ -118,7 +146,15 @@ class OpenAICompatLLM:
         body.update(self.extra_body)
         tin = tout = 0
         for attempt in range(2):
-            j = await self._post(body)
+            cb = progress_cb.get()
+            j = None
+            if cb is not None and os.environ.get("LLM_STREAM", "0") == "1":
+                try:
+                    j = await self._post_stream(body, cb)
+                except Exception as e:  # noqa: BLE001  — stream پشتیبانی نشد/قطع شد: مسیر معمولی
+                    log.warning("llm stream failed (%s); falling back to normal request", type(e).__name__)
+            if j is None:
+                j = await self._post(body)
             u = j.get("usage") or {}
             tin += u.get("prompt_tokens", 0)
             tout += u.get("completion_tokens", 0)

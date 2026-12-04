@@ -32,8 +32,21 @@ const patchJob = (uid, patch) => mutateJobs((jobs) => {
   jobs[uid] = { ...jobs[uid], ...patch, updatedAt: Date.now() };
   return { jobs, result: jobs[uid] };
 });
+let creditFlag = null; // null | 'low' | 'empty' (از آخرین بررسی اعتبار)
 function updateBadge(jobs) {
-  try { const b = Q.badge(jobs); chrome.action.setBadgeText({ text: b.text }); chrome.action.setBadgeBackgroundColor({ color: b.color }); } catch (_) {}
+  try {
+    const b = Q.badge(jobs);
+    if (!b.text && creditFlag) { chrome.action.setBadgeText({ text: creditFlag === 'empty' ? '!' : '$' }); chrome.action.setBadgeBackgroundColor({ color: creditFlag === 'empty' ? '#B83A35' : '#BD8A1F' }); chrome.action.setTitle?.({ title: creditFlag === 'empty' ? 'اعتبار سرویس API تمام شده است' : 'اعتبار سرویس API رو به اتمام است' }); return; }
+    chrome.action.setBadgeText({ text: b.text }); chrome.action.setBadgeBackgroundColor({ color: b.color });
+  } catch (_) {}
+}
+/* هشدار اعتبار: هر ۵ دقیقه موجودی را می‌خواند؛ زیر ۰٫۵ دلار «$» زرد، تمام‌شده «!» قرمز روی آیکون افزونه (بدون نیاز به مجوز تازه) */
+async function checkCredit() {
+  try {
+    const d = await api('/api/v1/credit'); const w = d.wallet, rem = w ? w.balance_usd : d.estimated_remaining;
+    creditFlag = d.blocked ? 'empty' : rem != null && rem < 0.5 ? 'low' : null;
+    await chrome.storage.local.set({ creditFlag }); updateBadge(await getJobs());
+  } catch (_) { /* سرور در دسترس نیست */ }
 }
 
 function userError(message, code) { const e = new Error(message); e.userMessage = message; e.code = code; return e; }
@@ -187,7 +200,8 @@ async function pump() {
 
 chrome.alarms.create('pump', { periodInMinutes: 0.5 });
 chrome.alarms.create('selfupdate', { periodInMinutes: 1 });
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'pump') pump(); else if (a.name === 'selfupdate') selfUpdate(); });
+chrome.alarms.create('credit', { periodInMinutes: 5 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'pump') pump(); else if (a.name === 'selfupdate') selfUpdate(); else if (a.name === 'credit') checkCredit(); });
 
 /* به‌روزرسانی خودکار: همگام‌ساز ویندوز فایل‌ها را روی دیسک عوض می‌کند؛ این‌جا فقط نسخه‌ی manifest روی دیسک با نسخه‌ی در حال اجرا
    مقایسه می‌شود و در صورت تفاوت (و نبودن کار فعال) اکستنشن خودش را reload می‌کند. جزئیات: lib/updater.js و docs/auto-update.md */
@@ -227,7 +241,7 @@ async function seedPreset() {
     if (p.backendUrl && p.token) await chrome.storage.local.set({ backendUrl: p.backendUrl, token: p.token });
   } catch (_) { /* preset وجود ندارد */ }
 }
-chrome.runtime.onStartup.addListener(() => seedPreset().then(pump).then(selfUpdate));
+chrome.runtime.onStartup.addListener(() => seedPreset().then(pump).then(selfUpdate).then(checkCredit));
 chrome.runtime.onInstalled.addListener((d) => seedPreset().then(pump).then(() => (['install', 'update'].includes(d && d.reason) ? reinjectContentScripts() : null)));
 
 chrome.runtime.onMessage.addListener((msg, sender, send) => {
@@ -264,4 +278,4 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
   return true;
 });
 chrome.sidePanel.setPanelBehavior?.({ openPanelOnActionClick: true });
-getJobs().then(updateBadge);
+getJobs().then(updateBadge); checkCredit();

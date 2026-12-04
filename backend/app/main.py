@@ -214,8 +214,38 @@ def create_app(settings: Settings | None = None, llm=None, stt_factory=None) -> 
         if bal is not None:  # موجودی زنده معتبرتر از حدس است: زیر حداقل لازم برای یک تحلیل (~۰٫۰۱) یعنی مسدود
             st["blocked"] = bal["balance_usd"] < 0.01
             st["remaining_usd"] = bal["balance_usd"]
-        return {"spent_today": round(day, 4), "spent_30d": round(month, 4), "daily_budget": s.daily_budget_usd,
+        rc = db.q("SELECT cost_real FROM call_cost ORDER BY created_at DESC LIMIT 30")
+        real = {"avg": round(sum(r["cost_real"] for r in rc) / len(rc), 5), "n": len(rc)} if rc else None
+        return {"real_cost_per_call": real, "spent_today": round(day, 4), "spent_30d": round(month, 4), "daily_budget": s.daily_budget_usd,
                 "estimated_remaining": round(total - spent_since, 4) if total else None, "wallet": bal, **st}
+
+    @app.get("/api/v1/followups")
+    def followups_(days: int = 30, _: str = Depends(auth)):
+        from app.reports import followups
+        return followups(db, min(max(days, 1), 180))
+
+    @app.post("/api/v1/followups/{aid}/{kind}/done")
+    def followup_done(aid: int, kind: str, user: str = Depends(auth)):
+        _owned(aid); db.audit(user, "followup_done", aid)
+        db.x("INSERT OR REPLACE INTO followup_state(analysis_id,kind,done_at) VALUES(?,?,strftime('%s','now'))", (aid, kind[:20]))
+        return {"ok": True}
+
+    @app.delete("/api/v1/followups/{aid}/{kind}/done")
+    def followup_undo(aid: int, kind: str, _: str = Depends(auth)):
+        _owned(aid); db.x("DELETE FROM followup_state WHERE analysis_id=? AND kind=?", (aid, kind[:20]))
+        return {"ok": True}
+
+    @app.get("/api/v1/report/weekly")
+    def weekly_(days: int = 7, _: str = Depends(auth)):
+        from app.reports import weekly
+        return weekly(db, min(max(days, 1), 90))
+
+    @app.get("/api/v1/report/weekly.docx")
+    def weekly_docx(days: int = 7, _: str = Depends(auth)):
+        from app.reports import build_docx, weekly
+        data = build_docx(weekly(db, min(max(days, 1), 90)))
+        return Response(data, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        headers={"Content-Disposition": 'attachment; filename="weekly-report.docx"'})
 
     @app.get("/api/v1/analyses/by-unique-id/{uid}")
     def by_uid(uid: str, _: str = Depends(auth)):

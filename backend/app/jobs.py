@@ -27,6 +27,7 @@ STAGE_TIMEOUT = {"preprocessing": 180, "transcribing": 1200, "analyzing": 900}
 
 
 from app.credit import CREDIT  # noqa: E402
+from app.progress import progress_cb  # noqa: E402
 
 
 class PipelineError(Exception):
@@ -69,6 +70,9 @@ class Pipeline:
     sellers: dict = field(default_factory=dict)
     events: dict[int, list[Callable[[str], None]]] = field(default_factory=dict)
     inflight: dict[str, asyncio.Task] = field(default_factory=dict)
+    progress: dict[int, float] = field(default_factory=dict)
+    runs_started: int = 0
+    active_runs: int = 0
     live: LiveStore = field(init=False)
 
     def __post_init__(self) -> None:
@@ -96,8 +100,34 @@ class Pipeline:
         if CREDIT.blocked:
             raise PipelineError("credit_low", "اعتبار سرویس API تمام شده است؛ حساب را شارژ کنید و سپس «تحلیل مجدد» را بزنید.")
 
+    async def _wallet(self) -> float | None:
+        if self.settings.llm_provider != "deepseek":
+            return None
+        from app.credit import fetch_balance
+        v = await fetch_balance(self.settings.llm_base_url, self.settings.deepseek_api_key, ttl=0)
+        return v["balance_usd"] if v else None
+
     async def run(self, aid: int, raw_path: str) -> None:
-        """اجرای کامل؛ هیچ استثنایی به بیرون نشت نمی‌کند."""
+        """اجرای کامل + اندازه‌گیری هزینه‌ی واقعی: افت موجودی بین شروع و پایان، فقط اگر در این فاصله کار دیگری نبوده باشد."""
+        self.runs_started += 1
+        mark = self.runs_started
+        solo = self.active_runs == 0
+        self.active_runs += 1
+        before = await self._wallet() if solo else None
+        try:
+            await self._run_inner(aid, raw_path)
+        finally:
+            self.active_runs -= 1
+            self.progress.pop(aid, None)
+            try:
+                if solo and before is not None and self.runs_started == mark and self.active_runs == 0 and self.db.get(aid)["status"] == "done":
+                    after = await self._wallet()
+                    if after is not None and 0 < before - after < 0.5:
+                        self.db.x("INSERT OR REPLACE INTO call_cost(analysis_id,cost_real,created_at) VALUES(?,?,strftime('%s','now'))", (aid, round(before - after, 6)))
+            except Exception:  # noqa: BLE001
+                log.warning("real-cost measurement failed", exc_info=True)
+
+    async def _run_inner(self, aid: int, raw_path: str) -> None:
         try:
             if self.db.spend_today() >= self.settings.daily_budget_usd:
                 raise PipelineError("budget_exceeded", "سقف بودجه‌ی روزانه پر شده است")
@@ -246,6 +276,8 @@ class Pipeline:
         meta = {"call_datetime": a["call_datetime"], "duration_seconds": a["real_duration"], "direction": a["direction"],
                 "seller_name": a["seller_name"]}
         self.analyzer.last_usage = {}
+        exp = float(os.environ.get("LLM_EXPECTED_CHARS") or 7000)
+        progress_cb.set(lambda n, _a=aid, _e=exp: self.progress.__setitem__(_a, min(0.97, n / _e)))
         try:
             out = await asyncio.wait_for(self.analyzer.analyze(tr, meta, seller_speaker=seller), STAGE_TIMEOUT["analyzing"])
         except BaseException:

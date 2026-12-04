@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS tags(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT 
 CREATE TABLE IF NOT EXISTS analysis_tags(analysis_id INTEGER, tag_id INTEGER, PRIMARY KEY(analysis_id, tag_id));
 CREATE TABLE IF NOT EXISTS usage_log(id INTEGER PRIMARY KEY AUTOINCREMENT, analysis_id INTEGER, stage TEXT, provider TEXT,
  tokens_in INTEGER, tokens_out INTEGER, audio_seconds REAL, cost_estimate REAL, created_at REAL);
+CREATE TABLE IF NOT EXISTS followup_state(analysis_id INTEGER, kind TEXT, done_at REAL, PRIMARY KEY(analysis_id, kind));
+CREATE TABLE IF NOT EXISTS call_cost(analysis_id INTEGER PRIMARY KEY, cost_real REAL, created_at REAL);
 CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT, action TEXT, analysis_id INTEGER, created_at REAL);
 """
 

@@ -117,7 +117,7 @@ const LiveView = (() => {
       S.thinkBuilt = true;
       const ic = el('span', 'orb'); ic.append(icon('logo', 'fill'));
       const tx = el('div', 'tx'); const h = el('b', null, 'در حال تحلیل کل مکالمه'); const hint = el('span', null, HINTS[0]);
-      tx.append(h, hint); const bar = el('div', 'bar'); bar.append(el('i'));
+      tx.append(h, hint); const bar = el('div', 'bar'); const bi = el('i'); bar.append(bi); S.ui.bar = bi; S.ui.pct = el('span', 'pct'); h.after(S.ui.pct);
       S.ui.think.append(ic, tx, bar);
       let k = 0; S.hintTimer = setInterval(() => { k = (k + 1) % HINTS.length; hint.textContent = HINTS[k]; }, 2200);
       requestAnimationFrame(toBottom);
@@ -146,6 +146,7 @@ const LiveView = (() => {
         if (r.error) { if (r.code === 'auth' || r.code === 'no_config') { stop(); $('#view').replaceChildren(errState('اتصال برقرار نشد', r, () => load(my.uid))); return; } nextDelay = 3000; }
         else {
           const d = r.data; setStage(d.status, null);
+          if (d.status === 'analyzing' && d.progress != null && my.ui.bar) { my.ui.think.classList.add('has-pct'); my.ui.bar.style.width = Math.round(d.progress * 100) + '%'; my.ui.pct.textContent = fa.format(Math.round(d.progress * 100)) + '٪'; }
           const known = new Set(my.segs.map((x) => x.i));
           addSegments(L.merge([], d.segments).list.filter((x) => !known.has(x.i))); // مرتب و بدون تکرار
           my.next = Math.max(my.next, d.next || 0);

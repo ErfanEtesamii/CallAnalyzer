@@ -40,6 +40,10 @@ const ICONS = {
   refresh: ['M20 11a8 8 0 1 0-2 6', 'M20 5v6h-6'],
   swap: ['M7 7h13', 'M16 3l4 4-4 4', 'M17 17H4', 'M8 13l-4 4 4 4'],
   chevron: ['M6 9l6 6 6-6'],
+  doc: ['M7 3h8l4 4v14H7z', 'M15 3v4h4', 'M10 12h6', 'M10 16h6'],
+  bell: ['M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z', 'M10 21h4'],
+  trend: ['M3 17l6-6 4 4 8-8', 'M15 7h6v6'],
+  undo: ['M9 8L4 13l5 5', 'M4 13h10a6 6 0 0 1 0 12'],
   edit: ['M4 20h4L19 9l-4-4L4 16z', 'M13.5 6.5l4 4'],
   eye: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
   wallet: ['M4 7h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z', 'M4 7l2-3h10', 'M16 13h.01'],
@@ -539,6 +543,36 @@ async function renderHistory() {
   inp.oninput = draw; sel.onchange = draw; draw();
 }
 
+/* ---------- گزارش هفتگی مدیر ---------- */
+async function weeklyCard(v) {
+  let days = 7; const box = el('section', 'weekly'); v.append(secHead('doc', 'گزارش مدیر'), box);
+  const draw = async () => {
+    box.replaceChildren(el('div', 'skel', null, { style: 'height:120px' }));
+    const r = await api('/api/v1/report/weekly?days=' + days); box.replaceChildren();
+    const top = el('div', 'wk-top'); const seg = el('div', 'seg-ctl', null, { role: 'group', 'aria-label': 'بازه' });
+    [[7, '۷ روز'], [30, '۳۰ روز']].forEach(([k, t]) => { const b = el('button', null, t, { 'aria-pressed': k === days }); b.onclick = () => { days = k; draw(); }; seg.append(b); });
+    const dl = el('button', 'btn sm primary'); dl.append(icon('download'), document.createTextNode('دریافت Word'));
+    dl.onclick = async () => { dl.disabled = true; try { const cfg = await chrome.storage.local.get(['backendUrl', 'token']); const x = await fetch(cfg.backendUrl.replace(/\/$/, '') + '/api/v1/report/weekly.docx?days=' + days, { headers: { Authorization: 'Bearer ' + cfg.token } }); if (!x.ok) throw new Error(); const u = URL.createObjectURL(await x.blob()); const a = el('a'); a.href = u; a.download = `report-${days}d.docx`; a.click(); URL.revokeObjectURL(u); toast('گزارش Word ساخته شد'); } catch { toast('ساخت گزارش ممکن نشد'); } dl.disabled = false; };
+    top.append(seg, dl); box.append(top);
+    if (r.error) { box.append(el('p', 'note', r.error)); return; }
+    const d = r.data, delta = d.avg != null && d.prev_avg != null ? Math.round((d.avg - d.prev_avg) * 10) / 10 : null;
+    const sum = el('div', 'tiles'); [['تماس تحلیل‌شده', fa.format(d.calls)], ['میانگین امتیاز', d.avg == null ? '—' : fa1.format(d.avg)], ['تغییر نسبت به قبل', delta == null ? '—' : (delta > 0 ? '▲ ' : delta < 0 ? '▼ ' : '● ') + fa1.format(Math.abs(delta))]].forEach(([k, x], i) => { const t = el('div', 'tile'); const b = el('b', 'big' + (i === 2 ? (delta > 0 ? ' up' : delta < 0 ? ' down' : '') : ''), x); t.append(el('small', null, k), b); sum.append(t); }); box.append(sum);
+    if (!d.sellers.length) { box.append(el('p', 'note', 'در این بازه تماس تحلیل‌شده‌ای نیست.')); return; }
+    d.sellers.forEach((s) => {
+      const c = el('div', 'wk-card'); const h = el('div', 'wk-h'); const av = el('span', 'fc-av', (s.name.replace(/^(داخلی|خانم|آقای)\s*/, '')[0] || '؟')); const nm = el('div', 'fc-nm'); nm.append(el('b', null, s.name), el('span', 'sb', fa.format(s.calls) + ' تماس'));
+      const sc = el('div', 'wk-sc'); sc.append(el('b', null, s.avg == null ? '—' : fa.format(Math.round(s.avg))), el('small', 'trend ' + (s.delta > 0 ? 'up' : s.delta < 0 ? 'down' : ''), s.delta == null ? '' : (s.delta > 0 ? '▲ ' : s.delta < 0 ? '▼ ' : '') + fa1.format(Math.abs(s.delta))));
+      h.append(av, nm, sc); c.append(h);
+      const pill = (arr, cls) => { const w = el('div', 'wk-pills'); arr.forEach(([n, x]) => w.append(el('span', 'chip ' + cls, n + ' · ' + fa1.format(x)))); return w; };
+      if (s.repeated_weak.length) { c.append(el('small', 'wk-k bad', 'نقطه‌ضعف تکراری')); c.append(pill(s.repeated_weak.map(([n, k]) => [n, k]), 'warm')); }
+      if (s.weakest.length) { c.append(el('small', 'wk-k', 'ضعیف‌ترین معیارها')); c.append(pill(s.weakest, 'warm')); }
+      if (s.strongest.length) { c.append(el('small', 'wk-k', 'قوی‌ترین معیارها')); c.append(pill(s.strongest, 'brand')); }
+      if (s.coaching.length) { const ol = el('ol', 'wk-co'); s.coaching.forEach((t) => ol.append(el('li', null, t))); c.append(el('small', 'wk-k', 'پیشنهاد کوچینگ'), ol); }
+      box.append(c);
+    });
+  };
+  await draw();
+}
+
 /* ---------- مقایسه ---------- */
 function spark(vals) {
   const NS = 'http://www.w3.org/2000/svg', W = 120, H = 28, lo = Math.min(...vals), hi = Math.max(...vals), rg = Math.max(1, hi - lo);
@@ -554,6 +588,7 @@ async function renderCompare() {
   const byS = {}; ((hist.data && hist.data.items) || []).filter((x) => x.overall_score != null).sort((x, y) => String(x.call_datetime).localeCompare(String(y.call_datetime))).forEach((x) => (byS[x.seller_ext] = byS[x.seller_ext] || []).push(x.overall_score));
   if (r.error) { v.append(errState('دریافت آمار ممکن نشد', r, renderCompare)); return; }
   if (!r.data.length) { v.append(empty('compare', 'هنوز داده‌ی کافی نیست', 'بعد از تحلیل چند تماس، رتبه‌بندی فروشنده‌ها اینجا می‌آید.')); return; }
+  await weeklyCard(v);
   v.append(secHead('compare', 'میانگین امتیاز فروشنده‌ها')); const l = el('div', 'list');
   r.data.forEach((s, i) => {
     const row = el('button', 'bar-row'); row.title = 'نمایش تماس‌های این فروشنده'; row.onclick = () => { histSeed = sellerName(s); setTab('history'); }; row.append(el('span', 'rk', ['🥇', '🥈', '🥉'][i] || fa.format(i + 1)));
@@ -567,20 +602,33 @@ async function renderCompare() {
 }
 
 /* ---------- نیازمند توجه ---------- */
+const agoFa = (d) => (d < 1 ? 'امروز' : d < 2 ? 'دیروز' : fa.format(Math.floor(d)) + ' روز پیش');
 async function renderAttention() {
   const v = $('#view'); v.replaceChildren(skeleton());
-  const [done, failed] = await Promise.all([api('/api/v1/analyses?limit=200&status=done'), api('/api/v1/analyses?limit=30&status=failed')]);
+  const [done, failed, fu] = await Promise.all([api('/api/v1/analyses?limit=200&status=done'), api('/api/v1/analyses?limit=30&status=failed'), api('/api/v1/followups?days=30')]);
   v.replaceChildren();
   if (done.error) { v.append(errState('دریافت اطلاعات ممکن نشد', done, renderAttention)); return; }
   const items = done.data.items, low = items.filter((a) => a.overall_score != null && a.overall_score < 50).sort((a, b) => a.overall_score - b.overall_score).slice(0, 15);
-  const fails = (failed.data && failed.data.items) || [];
+  const fails = (failed.data && failed.data.items) || [], F = (fu.data && fu.data.followups) || [], O = (fu.data && fu.data.objections) || [];
   const open = (a) => { chrome.storage.local.set({ focusUid: a.unique_id }); setTab('analysis'); };
+  const who = (a) => sellerName({ seller_name: a.seller_name, seller_ext: a.seller_ext });
+  const total = low.length + fails.length + F.length + O.length;
+  const hd = el('div', 'tiles four'); [['پیگیری باز', F.length, 'bell'], ['اعتراض بی‌پاسخ', O.length, 'flag'], ['امتیاز پایین', low.length, 'trend'], ['ناموفق', fails.length, 'alert']].forEach(([k, x, ic]) => { const t = el('div', 'tile' + (x ? ' has' : '')); const i = el('span', 'ti'); i.append(icon(ic)); t.append(i, el('b', 'big', fa.format(x)), el('small', null, k)); hd.append(t); }); v.append(hd);
+  if (!total) { v.append(empty('check', 'همه‌چیز مرتب است', 'پیگیری باز، اعتراض بی‌پاسخ، تماس ضعیف یا پردازش ناموفقی وجود ندارد.')); return; }
+  const card = (a, kind, lines, onDone) => {
+    const c = el('div', 'fcard ' + (a.age_days >= 2 ? 'late' : '')); const top = el('div', 'fc-h');
+    const av = el('span', 'fc-av', (who(a).replace(/^(داخلی|خانم|آقای)\s*/, '')[0] || '؟')); const nm = el('div', 'fc-nm'); nm.append(el('b', null, who(a)), (() => { const s2 = el('span', 'sb'); s2.append(el('span', 'ltr', a.dst_masked || ''), document.createTextNode(' · ' + agoFa(a.age_days))); return s2; })());
+    top.append(av, nm); if (a.age_days >= 2) top.append(el('span', 'chip warm', 'دیرکرد')); c.append(top);
+    lines.forEach(([cls, t]) => { if (t) c.append(el('p', 'fc-l ' + cls, t)); });
+    const row = el('div', 'btns'); const o = el('button', 'btn sm'); o.append(icon('eye'), document.createTextNode('باز کردن تماس')); o.onclick = () => open(a);
+    const d = el('button', 'btn sm primary'); d.append(icon('check'), document.createTextNode('انجام شد')); d.onclick = async () => { d.disabled = true; const x = await api(`/api/v1/followups/${a.id}/${kind}/done`, { method: 'POST' }); if (x.error) { toast(x.error); d.disabled = false; return; } c.classList.add('gone'); setTimeout(() => { c.remove(); toast('ثبت شد'); }, 260); };
+    row.append(d, o); c.append(row); return c;
+  };
+  if (F.length) { v.append(secHead('bell', 'پیگیری‌های باز')); const l = el('div', 'fstack'); F.forEach((a) => l.append(card(a, 'followup', [['when', a.when ? 'زمان: ' + a.when : ''], ['what', a.what]]))); v.append(l); }
+  if (O.length) { v.append(secHead('flag', 'اعتراض‌های بی‌پاسخ')); const l = el('div', 'fstack'); O.forEach((a) => l.append(card(a, a.kind, [['q', a.quote ? '«' + a.quote + '»' : ''], ['what', (a.type ? 'نوع: ' + a.type : '') + (a.timestamp ? ' · دقیقه ' + a.timestamp : '')]]))); v.append(l); }
   const row = (a, tag) => { const b = el('button', 'item'); b.append(a.grade ? el('span', 'mini s-' + a.grade, a.grade) : el('span', 'mini none', '!')); const g = el('div', 'grow'); g.append(el('span', 'nm', sellerName(a))); const sb = el('span', 'sb'); sb.append(el('span', 'ltr', a.dst_masked || ''), document.createTextNode('  ' + dateFa(a.call_datetime))); g.append(sb, el('span', 'chip warm', tag)); b.append(g, el('span', 'num', a.overall_score != null ? fa.format(Math.round(a.overall_score)) : '—')); b.onclick = () => open(a); return b; };
-  const total = low.length + fails.length;
-  const hd = el('div', 'tiles'); [['نیازمند توجه', fa.format(total)], ['امتیاز زیر ۵۰', fa.format(low.length)], ['ناموفق', fa.format(fails.length)]].forEach(([k, x]) => { const t = el('div', 'tile'); t.append(el('small', null, k), el('b', 'big', x)); hd.append(t); }); v.append(hd);
-  if (!total) { v.append(empty('check', 'همه‌چیز مرتب است', 'تماسی با امتیاز پایین یا پردازش ناموفق وجود ندارد.')); return; }
-  if (low.length) { v.append(secHead('flag', 'تماس‌های با امتیاز پایین')); const l = el('div', 'list'); low.forEach((a) => l.append(row(a, 'نیاز به کوچینگ'))); v.append(l); }
-  if (fails.length) { v.append(secHead('alert', 'پردازش ناموفق')); const l = el('div', 'list'); fails.forEach((a) => l.append(row(a, a.error_message || 'ناموفق'))); v.append(l); }
+  if (low.length) { v.append(secHead('trend', 'تماس‌های با امتیاز پایین')); const l = el('div', 'list'); low.forEach((a) => l.append(row(a, 'نیاز به کوچینگ'))); v.append(l); }
+  if (fails.length) { v.append(secHead('alert', 'پردازش ناموفق')); const l = el('div', 'list'); fails.forEach((a) => l.append(row(a, errInfo(a.error_code, a.error_message).t))); v.append(l); }
 }
 
 /* ---------- ناوبری ---------- */
@@ -650,9 +698,11 @@ function drawWallet(d) {
   const stat = (ic, k, v, cls) => { const c = el('div', 'wl-st ' + (cls || '')); const i = el('span', 'si'); i.append(icon(ic)); const t = el('span', 'st'); t.append(el('small', null, k), ltr(v)); c.append(i, t); grid.append(c); };
   if (w) stat('analysis', 'کل مصرف‌شده', money(w.used_usd));
   stat('calendar', 'مصرف امروز', money(d.spent_today)); stat('history', '۳۰ روز اخیر', money(d.spent_30d));
-  if (rem != null && !d.blocked) stat('phone', 'حدود تماس باقی‌مانده', '≈ ' + fa.format(Math.floor(rem / 0.01)), 'hl');
+  const rc = d.real_cost_per_call, per = rc ? rc.avg : 0.01;
+  if (rc) stat('trend', 'هزینه‌ی واقعی هر تماس', money(rc.avg));
+  if (rem != null && !d.blocked) stat('phone', 'حدود تماس باقی‌مانده', '≈ ' + fa.format(Math.floor(rem / per)), 'hl');
   body.append(grid);
-  const note = el('div', 'wl-note'); note.append(icon(d.blocked ? 'alert' : 'bulb'), el('span', null, d.blocked ? 'اعتبار تمام شده است. حساب را شارژ کنید، سپس روی تحلیل‌های ناموفق «تحلیل مجدد» بزنید.' : 'تعداد تماس با فرض تقریبی یک سنت برای هر تماس دو دقیقه‌ای حساب شده و هر ۲۰ ثانیه به‌روز می‌شود.')); body.append(note);
+  const note = el('div', 'wl-note'); note.append(icon(d.blocked ? 'alert' : 'bulb'), el('span', null, d.blocked ? 'اعتبار تمام شده است. حساب را شارژ کنید، سپس روی تحلیل‌های ناموفق «تحلیل مجدد» بزنید.' : (rc ? 'هزینه‌ی هر تماس از افت واقعی موجودی (میانگین ' + fa.format(rc.n) + ' تماس) حساب شده است.' : 'هنوز هزینه‌ی واقعی اندازه‌گیری نشده؛ تعداد تماس با فرض یک سنت حساب شده است. بعد از چند تحلیل، عدد واقعی می‌آید.'))); body.append(note);
   head.onclick = () => { walletOpen = !walletOpen; box.classList.toggle('open', walletOpen); head.setAttribute('aria-expanded', String(walletOpen)); head.querySelector('.wl-more').textContent = walletOpen ? 'بستن جزئیات' : 'جزئیات'; chrome.storage.local.set({ walletOpen }); };
   box.replaceChildren(head, body);
 }
