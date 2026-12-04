@@ -645,3 +645,9 @@ header.top{gap:4px;padding-inline:12px}
 @media (max-width:370px){.wl-head{gap:8px;padding-inline:10px}.wl-tx{gap:6px}.wl-tx small{font-size:11px}.wl-amt{font-size:17px}.wl-pill{font-size:10.5px;padding-inline:8px}.wl-gauge{width:34px;height:34px}}
 @media (max-width:370px){#refresh{display:none}header.top{padding-inline:8px}.conn{padding:2px 8px}}
 html,body{overflow-x:hidden}
+
+/* ---- کیف پول: برچسب و مبلغ هم‌شکل ---- */
+.wl-tx small,.wl-amt{font-family:var(--font);font-size:15px;font-weight:800;line-height:1.4;letter-spacing:0;color:var(--hero-text);background:none;-webkit-background-clip:initial;background-clip:initial;-webkit-text-fill-color:currentColor}
+.wallet.bad .wl-amt{background:none;color:var(--hero-text)}
+.wl-amt{font-variant-numeric:tabular-nums}
+@media (max-width:370px){.wl-tx small,.wl-amt{font-size:13px}}
