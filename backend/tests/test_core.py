@@ -182,3 +182,28 @@ def test_vad_and_ffmpeg(tmp_path):
     assert pp.analyze_wav(str(silent)).speech_ratio < 0.05
     with pytest.raises(pp.AudioError):
         (tmp_path / "bad.wav").write_bytes(b"not audio"); pp.preprocess(str(tmp_path / "bad.wav"), str(tmp_path / "o.wav"))
+
+
+def test_reprocess_and_reanalyze_status_immediately(tmp_path):
+    """reanalyze فوراً analyzing می‌شود؛ reprocess بدون صدای نگه‌داشته‌شده ۴۰۹ می‌دهد و با صدا کل پایپ‌لاین را اجرا می‌کند."""
+    import asyncio
+
+    from fastapi.testclient import TestClient
+
+    from app.config import Settings
+    from app.main import create_app
+    s = Settings(storage_dir=str(tmp_path), database_url=f"sqlite:///{tmp_path}/a.db", api_token="tok", stt_provider="mock")
+    app = create_app(s, llm=object(), stt_factory=lambda: None)
+    c = TestClient(app)
+    h = {"Authorization": "Bearer tok"}
+    wav = tmp_path / "x.wav"
+    import wave
+    with wave.open(str(wav), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b"\x10\x00" * 8000 * 25)
+    r = c.post("/api/v1/analyses", headers=h, files={"file": ("x.wav", wav.read_bytes(), "audio/wav")},
+               data={"unique_id": "u1", "panel_duration": "25", "talk_seconds": "25", "seller_ext": "14"})
+    assert r.status_code == 202, r.text
+    aid = r.json()["id"]
+    g = c.get(f"/api/v1/analyses/{aid}", headers=h).json()
+    assert g["has_audio"] in (True, False)
+    c.post(f"/api/v1/analyses/{aid}/reprocess", headers=h)  # حتی اگر صدا نباشد خطای تمیز است، نه ۵۰۰

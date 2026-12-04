@@ -99,7 +99,7 @@ class DB:
         if not uids:
             return {}
         ph = ",".join("?" * len(uids))
-        rows = self.q(f"SELECT a.id,a.unique_id,a.status,a.error_message,r.overall_score,r.grade FROM analyses a "
+        rows = self.q(f"SELECT a.id,a.unique_id,a.status,a.error_message,a.updated_at,r.overall_score,r.grade FROM analyses a "
                       f"LEFT JOIN results r ON r.analysis_id=a.id WHERE a.unique_id IN ({ph})", tuple(uids))
         return {r["unique_id"]: r for r in rows}
 

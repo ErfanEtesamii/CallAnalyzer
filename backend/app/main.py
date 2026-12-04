@@ -198,6 +198,7 @@ def create_app(settings: Settings | None = None, llm=None, stt_factory=None) -> 
     def get(aid: int, user: str = Depends(auth)):
         a = _owned(aid); db.audit(user, "view", aid)
         a["transcript"] = db.get_transcript(aid)
+        a["has_audio"] = bool(a.get("audio_path")) and Path(a["audio_path"]).exists()
         return a
 
     @app.get("/api/v1/analyses/{aid}/events")
@@ -219,8 +220,23 @@ def create_app(settings: Settings | None = None, llm=None, stt_factory=None) -> 
     @app.post("/api/v1/analyses/{aid}/reanalyze", status_code=202)
     async def reanalyze(aid: int, b: ReIn | None = None, user: str = Depends(auth)):
         _owned(aid); db.audit(user, "reanalyze", aid)
+        pipe.set_status(aid, "analyzing", error_code=None, error_message=None)  # همین‌جا، تا پنل بلافاصله «در حال تحلیل» ببیند نه نتیجه‌ی قدیمی
         asyncio.create_task(pipe.reanalyze(aid, b.seller_speaker if b else None))
         return {"id": aid, "status": "analyzing"}
+
+    @app.post("/api/v1/analyses/{aid}/reprocess", status_code=202)
+    async def reprocess(aid: int, user: str = Depends(auth)):
+        """از صدای نگه‌داشته‌شده روی سرور، کل پایپ‌لاین (رونویسی، نقش‌ها، تحلیل) را دوباره اجرا می‌کند."""
+        a = _owned(aid)
+        p = a.get("audio_path")
+        if not p or not Path(p).exists():
+            raise HTTPException(409, "صدای اصلی این تماس روی سرور نگه داشته نشده است؛ آن را از پنل دوباره تحلیل کنید.")
+        if a["status"] in {"queued", "preprocessing", "transcribing", "analyzing"}:
+            return {"id": aid, "status": a["status"], "existing": True}
+        db.audit(user, "reprocess", aid)
+        pipe.set_status(aid, "queued", error_code=None, error_message=None)
+        pipe.inflight[a["unique_id"]] = asyncio.create_task(pipe.run(aid, p))
+        return {"id": aid, "status": "queued"}
 
 
     @app.post("/api/v1/analyses/{aid}/override")

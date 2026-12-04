@@ -271,15 +271,36 @@ function renderAnalysis(a, audio) {
   const mkBtn = (ic, text, fn) => { const b = el('button', 'btn sm'); b.append(icon(ic), document.createTextNode(text)); b.onclick = fn; return b; };
   act.append(
     mkBtn('refresh', 'تحلیل مجدد', () => api(`/api/v1/analyses/${a.id}/reanalyze`, { method: 'POST' }).then(() => { toast('تحلیل مجدد شروع شد'); load(a.unique_id); })),
+    ...(a.has_audio ? [mkBtn('bolt', 'پردازش مجدد از صدا', () => api(`/api/v1/analyses/${a.id}/reprocess`, { method: 'POST' }).then((x) => { toast(x.error || 'پردازش مجدد شروع شد'); if (!x.error) load(a.unique_id); }))] : []),
     mkBtn('swap', 'جابه‌جایی نقش‌ها', () => { const other = (a.transcript.segments.find((s) => s.speaker && s.speaker !== seller) || {}).speaker; api(`/api/v1/analyses/${a.id}/reanalyze`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seller_speaker: other }) }).then(() => { toast('با نقش‌های جابه‌جاشده تحلیل می‌شود'); load(a.unique_id); }); }),
     mkBtn('download', 'دریافت JSON', () => { const u = URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' })); const l = el('a'); l.href = u; l.download = `analysis-${a.id}.json`; l.click(); URL.revokeObjectURL(u); }));
   v.append(secHead('settings', 'ابزارها'), act, el('p', 'fine', 'این ارزیابی را هوش مصنوعی انجام داده است. آن را کمک‌ابزاری برای کوچینگ ببینید، نه مبنای تنها برای تصمیم‌های منابع انسانی. مدیر می‌تواند هر امتیاز را بازبینی کند.'));
 }
 
-async function load(uid) {
-  if (LiveView.isShowing(uid)) return; // نمای زنده همین تماس در حال اجراست
-  clearTimeout(timer); LiveView.stop();
-  $('#view').replaceChildren(skeleton());
+/** نگهبان نمای باز: اگر سرور همین تماس را دوباره پردازش/تحلیل کرد، پنل خودکار تازه می‌شود (بدون نیاز به بستن و باز کردن). */
+let watcher = null;
+function watchReport(uid, sig) {
+  stopWatch();
+  const w = { dead: false, t: null }; watcher = w;
+  const tickW = async () => {
+    if (w.dead) return;
+    if (!document.hidden) {
+      const r = await call('BATCH_STATUS', { uniqueIds: [uid] });
+      const a = r && r.data && r.data[uid];
+      if (!w.dead && a && (['queued', 'preprocessing', 'transcribing', 'analyzing'].includes(a.status) || String(a.updated_at) !== sig)) { stopWatch(); load(uid, true); return; }
+    }
+    if (!w.dead) w.t = setTimeout(tickW, 4000);
+  };
+  w.t = setTimeout(tickW, 4000);
+}
+function stopWatch() { if (watcher) { watcher.dead = true; clearTimeout(watcher.t); watcher = null; } }
+
+let loadSeq = 0;
+async function load(uid, silent) {
+  if (LiveView.isShowing(uid)) return;
+  const my = ++loadSeq; // نمای زنده همین تماس در حال اجراست
+  clearTimeout(timer); LiveView.stop(); stopWatch();
+  if (!silent) $('#view').replaceChildren(skeleton());
   const r = await api('/api/v1/analyses/by-unique-id/' + encodeURIComponent(uid));
   if (r.error) {
     if (r.code === 'not_found') { // هنوز روی سرور نیست؛ اگر کار فعالی در افزونه دارد، نمای زنده
@@ -289,7 +310,7 @@ async function load(uid) {
     $('#view').replaceChildren(errState('دریافت نتیجه ممکن نشد', r, () => load(uid))); return;
   }
   let cur = r.data; const full = await api('/api/v1/analyses/' + cur.id); if (full.data) cur = full.data;
-  if (tab !== 'analysis') return;
+  if (tab !== 'analysis' || my !== loadSeq) return;
   if (!['done', 'failed'].includes(cur.status)) { LiveView.show({ uid, aid: cur.id, number: cur.dst_masked, sub: sellerName(cur) + (cur.call_datetime ? ' · ' + dateFa(cur.call_datetime) : ''), status: cur.status }); return; }
   let audio = null;
   if (cur.audio_path) {
@@ -298,8 +319,9 @@ async function load(uid) {
     fetch(cfg.backendUrl.replace(/\/$/, '') + '/api/v1/analyses/' + cur.id + '/audio', { headers: { Authorization: 'Bearer ' + cfg.token } })
       .then((x) => (x.ok ? x.blob() : null)).then((b) => { if (b) audio.src = URL.createObjectURL(b); }).catch(() => {});
   }
-  if (tab !== 'analysis') return;
-  viewKind = 'report'; renderAnalysis(cur, audio);
+  if (tab !== 'analysis' || my !== loadSeq) return;
+  viewKind = 'report'; const keep = scrollY; renderAnalysis(cur, audio); if (silent) scrollTo(0, keep);
+  watchReport(uid, String(cur.updated_at));
 }
 const jobSub = (m) => (m ? ((m.extension && (SELLERS[m.extension] || 'داخلی ' + m.extension)) || '') + (m.date ? ' · ' + m.date + (m.time ? ' ' + m.time : '') : '') : '');
 
@@ -396,7 +418,7 @@ function buildNav() {
   TABS.forEach(([k, t, ic]) => { const b = el('button', null, null, { role: 'tab', id: 'tab-' + k, 'data-tab': k, 'aria-selected': k === 'analysis' }); const p = el('span', 'pill'); p.append(icon(ic)); b.append(p, el('span', null, t)); if (k === 'queue') { const bd = el('span', 'badge'); bd.hidden = true; b.append(bd); } b.onclick = () => setTab(k); nav.append(b); });
 }
 function setTab(t) {
-  tab = t; clearTimeout(timer); LiveView.stop(); window.scrollTo(0, 0);
+  tab = t; clearTimeout(timer); LiveView.stop(); stopWatch(); window.scrollTo(0, 0);
   document.querySelectorAll('nav.tabs [role=tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === t));
   ({ analysis: async () => { const { focusUid, backendUrl, token } = await chrome.storage.local.get(['focusUid', 'backendUrl', 'token']); if (!backendUrl || !token) { $('#view').replaceChildren(empty('settings', 'اول اتصال را تنظیم کنید', 'آدرس سرور تحلیل و توکن دسترسی را در تنظیمات وارد کنید. بعد از آن، تماس‌ها را در صفحه‌ی پنل انتخاب و تحلیل کنید.', { label: 'باز کردن تنظیمات', fn: () => chrome.runtime.openOptionsPage() })); return; } focusUid ? load(focusUid) : (viewKind = 'empty', $('#view').replaceChildren(empty('analysis', 'هنوز تماسی انتخاب نشده', 'در صفحه‌ی پنل روی امتیاز یک تماس بزنید، یا از تاریخچه یکی را باز کنید.', { label: 'رفتن به تاریخچه', fn: () => setTab('history') }))); }, queue: renderQueue, history: renderHistory, compare: renderCompare }[t])();
 }
