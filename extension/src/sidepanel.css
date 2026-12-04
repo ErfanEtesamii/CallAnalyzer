@@ -728,3 +728,13 @@ html,body{overflow-x:hidden}
 .crit.warm .crit-v{background:#fdf1dc;color:#8a5a0f}.crit.warm .crit-bar i{background:linear-gradient(90deg,#e0a23a,#f0c46c)}
 .crit.brand .crit-v{background:#e3f4f1;color:#0a6f63}.crit.brand .crit-bar i{background:linear-gradient(90deg,#14919b,#37b9a7)}
 .crit.bad .crit-v{background:#fdecea;color:#b83a35;white-space:nowrap}.crit.bad .crit-bar i{background:linear-gradient(90deg,#cc3e39,#e8837e)}
+.fcard.errc{padding:14px;gap:10px;border-radius:18px}
+.fcard.errc .fc-nm b{font-size:14.5px;color:#8f2b27}
+.ec-ic{width:38px;height:38px;border-radius:13px;background:linear-gradient(135deg,#fdecea,#f9d3d0);box-shadow:inset 0 0 0 1px #f3c3bf}
+.ec-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.ec-meta .mc{font-size:11px;line-height:1.4;padding:2px 9px;border-radius:999px;background:rgba(0,0,0,.055);color:var(--ink-2,#556);white-space:nowrap}
+.ec-meta .mc.who{background:#e3f4f1;color:#0a6f63;font-weight:700}
+.ec-meta .mc.ltr{direction:ltr;unicode-bidi:isolate}
+.fcard.errc .ec-h{font-size:12.5px;line-height:1.9;margin:0;padding:8px 11px;border-radius:12px;background:rgba(255,255,255,.7);border:1px dashed #efc7c3}
+.fcard.errc .btns{display:grid;grid-template-columns:1.4fr 1fr;gap:8px}
+.fcard.errc .btn{justify-content:center;white-space:nowrap}

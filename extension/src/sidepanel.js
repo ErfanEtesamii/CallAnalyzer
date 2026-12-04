@@ -633,7 +633,7 @@ async function renderAttention() {
   if (low.length) { v.append(secHead('trend', 'تماس‌های با امتیاز پایین')); const l = el('div', 'list'); low.forEach((a) => l.append(row(a, 'نیاز به کوچینگ'))); v.append(l); }
   if (fails.length) { v.append(secHead('alert', 'پردازش ناموفق')); const l = el('div', 'fstack'); fails.forEach((a) => {
     const i = errInfo(a.error_code, a.error_message), c = el('div', 'fcard errc'); const top = el('div', 'fc-h'); const ic = el('span', 'ec-ic'); ic.append(icon(i.ic));
-    const nm = el('div', 'fc-nm'); nm.append(el('b', null, i.t)); const sb = el('span', 'sb'); sb.append(document.createTextNode(who(a) + ' · '), el('span', 'ltr', a.dst_masked || ''), document.createTextNode(' · ' + dateFa(a.call_datetime))); nm.append(sb);
+    const nm = el('div', 'fc-nm'); nm.append(el('b', null, i.t)); const mt = el('div', 'ec-meta'); mt.append(el('span', 'mc who', who(a)), el('span', 'mc ltr', a.dst_masked || ''), el('span', 'mc', dateFa(a.call_datetime))); nm.append(mt);
     top.append(ic, nm); c.append(top, el('p', 'fc-l ec-h', i.h));
     const r2 = el('div', 'btns'); const rt = el('button', 'btn sm primary'); rt.append(icon('refresh'), document.createTextNode('تحلیل مجدد'));
     rt.onclick = async () => { rt.disabled = true; const x = await api(`/api/v1/analyses/${a.id}/reanalyze`, { method: 'POST' }); if (x.error) { toast(x.error); rt.disabled = false; return; } c.classList.add('gone'); setTimeout(() => { c.remove(); toast('تحلیل مجدد شروع شد'); }, 260); };
