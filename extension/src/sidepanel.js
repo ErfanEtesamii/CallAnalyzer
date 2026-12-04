@@ -147,6 +147,12 @@ function callStrip(a, r, jump) {
 
 function hero(a, r, jump) {
   const o = r.overall || {}; const s = el('section', 'hero');
+  const nm = sellerName(a), ini = (nm.replace(/^داخلی\s*/, '').trim()[0] || '؟');
+  const who = el('div', 'hero-who'); const av = el('span', 'hw-av', ini); av.setAttribute('aria-hidden', 'true');
+  const wt = el('div', 'hw-tx'); wt.append(el('small', null, 'کارشناس فروش'), el('b', null, nm));
+  who.append(av, wt);
+  if (a.seller_ext) who.append(el('span', 'hw-ext', 'داخلی ' + fa.format(a.seller_ext)));
+  s.append(who);
   const top = el('div', 'hero-top');
   const sc = el('div', 'score'); const num = el('b', null, fa.format(0)); sc.append(num, el('span', null, 'از ۱۰۰ امتیاز'));
   const stamp = el('div', 'stamp s-' + (o.grade || 'C')); stamp.append(el('b', null, o.grade || '-'), el('small', null, o.rank_label || ''));
@@ -157,7 +163,7 @@ function hero(a, r, jump) {
   else { const t0 = performance.now(); const tick = (t) => { const p = Math.min(1, (t - t0) / 700); num.textContent = fa.format(Math.round(target * (1 - Math.pow(1 - p, 3)))); if (p < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
   s.append(el('p', 'headline', o.headline || r.summary || ''));
   const meta = el('div', 'meta');
-  [['calendar', dateFa(a.call_datetime)], ['user', sellerName(a)], ['phone', a.dst_masked, 'ltr'], ['clock', a.real_duration ? mmss(a.real_duration) : '']].forEach(([i, t, c]) => { if (t) meta.append(withIcon(i, t, c)); });
+  [['calendar', dateFa(a.call_datetime)], ['phone', a.dst_masked, 'ltr'], ['clock', a.real_duration ? mmss(a.real_duration) : '']].forEach(([i, t, c]) => { if (t) meta.append(withIcon(i, t, c)); });
   s.append(meta);
   if (a.transcript && a.transcript.segments.length) s.append(callStrip(a, r, jump));
   s.append(el('p', 'conf', 'اطمینان تحلیل: ' + fa.format(Math.round((o.confidence || 0) * 100)) + '٪' + (a.transcript && a.transcript.provider ? ' · موتور متن: ' + a.transcript.provider : '') + (a.cost_usd ? ' · هزینه ≈ ' + fa1.format(a.cost_usd * 100) + ' سنت' : '')));
