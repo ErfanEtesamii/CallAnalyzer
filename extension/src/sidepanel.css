@@ -328,3 +328,33 @@ header.top h1{font-family:var(--font);letter-spacing:0}
 .item .nm{max-width:100%}
 nav.tabs button:focus-visible{border-radius:var(--r-md)}
 @media (max-width:340px){.score b{font-size:54px}.stamp{width:70px;height:70px}.tile b{font-size:13.5px}.tools{grid-template-columns:1fr}select.sel{max-width:none}}
+
+/* ---- نسخه‌ی زیباتر ---- */
+body{background:radial-gradient(90% 40% at 100% 0,color-mix(in srgb,var(--brand-100) 45%,transparent),transparent 70%),var(--bg);background-attachment:fixed}
+main>*{animation:rise .45s var(--ease) both}
+main>*:nth-child(2){animation-delay:.04s}main>*:nth-child(3){animation-delay:.08s}main>*:nth-child(4){animation-delay:.12s}main>*:nth-child(n+5){animation-delay:.16s}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.hero{box-shadow:0 18px 40px -12px rgba(16,29,56,.45);background-image:radial-gradient(120% 90% at 0 0,rgba(79,205,194,.18),transparent 55%),radial-gradient(90% 70% at 100% 100%,rgba(232,190,98,.14),transparent 60%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='52' height='52' viewBox='0 0 52 52'%3E%3Cpath d='M26 4l5.5 12 12-5.5L38 22.5 50 28l-12 5.5 5.5 12-12-5.5L26 52l-5.5-12-12 5.5L14 33.5 2 28l12-5.5L8.5 10.5l12 5.5z' fill='none' stroke='white' stroke-opacity='.05'/%3E%3C/svg%3E")}
+.tiles{overflow:hidden}.tile b.big{font-family:var(--font-serif);font-size:24px;font-variant-numeric:tabular-nums}
+.tile{transition:background var(--t-fast)}.tile:hover{background:var(--surface-2)}
+.panel,.list,.tiles,.next{transition:box-shadow var(--t-med),transform var(--t-med)}
+.panel:hover,.list:hover{box-shadow:var(--shadow-2)}
+.next{border:1px solid color-mix(in srgb,var(--accent-400) 40%,transparent);background:linear-gradient(135deg,var(--accent-50),color-mix(in srgb,var(--accent-50) 60%,var(--surface)))}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.fchip{flex:none;min-width:44px;min-height:34px;border:1px solid var(--border);background:var(--surface);border-radius:var(--r-pill);padding:0 14px;font-weight:700;font-size:13px;color:var(--text-2);transition:all var(--t-fast)}
+.fchip[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+[data-theme="dark"] .fchip[aria-pressed=true]{background:var(--brand-500);color:#0C1424;border-color:var(--brand-500)}
+.fchip.g-A{color:var(--g-a)}.fchip.g-B{color:var(--g-b)}.fchip.g-C{color:var(--g-c)}.fchip.g-D{color:var(--g-d)}.fchip.g-F{color:var(--g-f)}
+.fchip[aria-pressed=true][class*=g-]{color:#fff}
+button.item,button.bar-row{transition:background var(--t-fast),transform var(--t-fast)}
+button.item:active,button.bar-row:active{transform:scale(.99)}
+button.bar-row{width:100%;border:0;background:transparent;text-align:start}
+button.bar-row:hover{background:color-mix(in srgb,var(--surface-2) 55%,transparent)}
+.bar-row .bt i{background:linear-gradient(90deg,var(--brand-500),var(--accent-400))}
+.mini{box-shadow:0 0 0 3px color-mix(in srgb,currentColor 14%,transparent)}
+.field.slim{min-height:38px;margin-bottom:2px}
+.fine{border-top:1px dashed var(--border);padding-top:var(--s-3)}
+nav.tabs{box-shadow:0 -8px 24px rgba(16,29,56,.07)}
+nav.tabs button[aria-selected=true] .pill{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand-500) 30%,transparent)}
+.toast{animation:rise .25s var(--ease)}
+.item[hidden],.sys[hidden],.b[hidden]{display:none}

@@ -64,7 +64,7 @@ const mmss = (s) => { const t = Math.max(0, Math.floor(s)); return fa.format(Mat
 const toSec = (t) => String(t || '0').split(':').map(Number).reduce((a, n) => a * 60 + (n || 0), 0);
 const dateFa = (iso) => { try { return new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)); } catch { return iso || ''; } };
 const leadLabel = (k) => LEAD[k.replace(/\(.*?\)/g, '').trim()] || k;
-let tab = 'analysis', timer = null, SELLERS = {}, viewKind = 'empty'; // viewKind: empty | live | report (برای دنبال‌کردن خودکار کار تازه)
+let histSeed = '', tab = 'analysis', timer = null, SELLERS = {}, viewKind = 'empty'; // viewKind: empty | live | report (برای دنبال‌کردن خودکار کار تازه)
 const sellerName = (a) => a.seller_name || SELLERS[a.seller_ext] || (a.seller_ext ? 'داخلی ' + a.seller_ext : '—');
 const applyTheme = (th) => { if (th === 'light' || th === 'dark') document.documentElement.dataset.theme = th; else delete document.documentElement.dataset.theme; };
 
@@ -258,9 +258,11 @@ function renderAnalysis(a, audio) {
   if (tr && tr.segments.length) {
     const box = el('div', 'panel tr-wrap'); box.hidden = true; trBox = box;
     if (audio) box.append(audio);
+    const find = el('label', 'field slim'); const fi = el('input', null, null, { type: 'search', placeholder: 'جستجو در مکالمه', 'aria-label': 'جستجو در مکالمه' }); find.append(icon('search'), fi); box.append(find);
     const bw = el('div', 'bubbles');
     tr.segments.forEach((s) => { if (CALive.isSpecial(s)) { const n = LiveView.sysNote(s); if (s.speaker === 'ivr') n.body.append(el('p', 'ln', s.text)); bubbles.push({ t: s.start, e: n.row }); bw.append(n.row); return; } const b = el('button', 'b ' + (s.speaker === seller || !s.speaker ? 's' : 'c')); b.append(el('small', null, mmss(s.start) + (s.speaker === seller ? ' فروشنده' : s.speaker ? ' مشتری' : '')), document.createTextNode(s.text)); b.onclick = () => jump(s.start); bubbles.push({ t: s.start, e: b }); bw.append(b); });
     box.append(bw);
+    fi.oninput = () => { const q = fi.value.trim(); bubbles.forEach((b) => { b.e.hidden = !!q && !b.e.textContent.includes(q); }); };
     const tg = el('button', 'link', 'نمایش ترنسکریپت'); trOpen = (open) => { box.hidden = !open; tg.textContent = open ? 'پنهان‌کردن' : 'نمایش ترنسکریپت'; };
     tg.onclick = () => trOpen(box.hidden);
     v.append(secHead('chat', 'ترنسکریپت (' + fa.format(tr.segments.length) + ' بخش)', tg), box);
@@ -273,6 +275,7 @@ function renderAnalysis(a, audio) {
     mkBtn('refresh', 'تحلیل مجدد', () => api(`/api/v1/analyses/${a.id}/reanalyze`, { method: 'POST' }).then(() => { toast('تحلیل مجدد شروع شد'); load(a.unique_id); })),
     ...(a.has_audio ? [mkBtn('bolt', 'پردازش مجدد از صدا', () => api(`/api/v1/analyses/${a.id}/reprocess`, { method: 'POST' }).then((x) => { toast(x.error || 'پردازش مجدد شروع شد'); if (!x.error) load(a.unique_id); }))] : []),
     mkBtn('swap', 'جابه‌جایی نقش‌ها', () => { const other = (a.transcript.segments.find((s) => s.speaker && s.speaker !== seller) || {}).speaker; api(`/api/v1/analyses/${a.id}/reanalyze`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seller_speaker: other }) }).then(() => { toast('با نقش‌های جابه‌جاشده تحلیل می‌شود'); load(a.unique_id); }); }),
+    mkBtn('copy', 'کپی خلاصه', () => copy([`امتیاز ${fa.format(Math.round((r.overall || {}).score ?? 0))} از ۱۰۰ (${(r.overall || {}).grade || '-'})`, (r.overall || {}).headline || r.summary || '', '', ...((r.coaching || {}).top_3_improvements || []).map((t, i) => `${fa.format(i + 1)}. ${t}`)].join('\n').trim(), 'خلاصه کپی شد')),
     mkBtn('download', 'دریافت JSON', () => { const u = URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' })); const l = el('a'); l.href = u; l.download = `analysis-${a.id}.json`; l.click(); URL.revokeObjectURL(u); }));
   v.append(secHead('settings', 'ابزارها'), act, el('p', 'fine', 'این ارزیابی را هوش مصنوعی انجام داده است. آن را کمک‌ابزاری برای کوچینگ ببینید، نه مبنای تنها برای تصمیم‌های منابع انسانی. مدیر می‌تواند هر امتیاز را بازبینی کند.'));
 }
@@ -368,17 +371,24 @@ async function renderHistory() {
   if (!all.length) { v.append(empty('history', 'هنوز تحلیلی ندارید', 'بعد از تحلیل اولین تماس، اینجا فهرست می‌شود.')); return; }
   const tools = el('div', 'tools'); const fld = el('label', 'field'); const inp = el('input', null, null, { type: 'search', placeholder: 'شماره یا فروشنده', 'aria-label': 'جستجو' }); fld.append(icon('search'), inp);
   const sel = el('select', 'sel', null, { 'aria-label': 'مرتب‌سازی' }); [['new', 'تازه‌ترین'], ['hi', 'بالاترین امتیاز'], ['lo', 'پایین‌ترین امتیاز']].forEach(([k, t]) => sel.append(Object.assign(el('option', null, t), { value: k })));
-  tools.append(fld, sel);
+  tools.append(fld, sel); if (histSeed) { inp.value = histSeed; histSeed = ''; }
   const holder = el('div'); let shown = all;
+  const scored = all.filter((a) => a.overall_score != null);
+  const avg = scored.length ? scored.reduce((m, a) => m + a.overall_score, 0) / scored.length : null;
+  const sum = el('div', 'tiles');
+  [['تماس تحلیل‌شده', fa.format(all.length)], ['میانگین امتیاز', avg == null ? '—' : fa.format(Math.round(avg))], ['بهترین امتیاز', scored.length ? fa.format(Math.round(Math.max(...scored.map((a) => a.overall_score)))) : '—']]
+    .forEach(([k, v]) => { const t = el('div', 'tile'); t.append(el('small', null, k), el('b', 'big', v)); sum.append(t); });
+  let gradeF = 'all'; const chips = el('div', 'chips', null, { role: 'group', 'aria-label': 'فیلتر درجه' });
+  [['all', 'همه'], ['A', 'A'], ['B', 'B'], ['C', 'C'], ['D', 'D'], ['F', 'F']].forEach(([k, t]) => { const b = el('button', 'fchip' + (k === 'all' ? '' : ' g-' + k), t, { 'aria-pressed': k === 'all' }); b.onclick = () => { gradeF = k; chips.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); }; chips.append(b); });
   const exp = el('button', 'link', null); exp.append(icon('download'), document.createTextNode(' خروجی CSV')); exp.style.justifySelf = 'start';
   exp.onclick = () => {
     const rowsCsv = shown.map((a) => [a.call_datetime, sellerName(a), a.seller_ext || '', a.dst_masked || '', a.overall_score != null ? Math.round(a.overall_score) : '', a.grade || '', STAGE[a.customer_stage] || a.customer_stage || '', a.unique_id]);
     const csv = CACsv.toCsv(['تاریخ تماس', 'فروشنده', 'داخلی', 'شماره (ماسک‌شده)', 'امتیاز', 'درجه', 'وضعیت مشتری', 'شناسه'], rowsCsv);
     const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); const l = el('a'); l.href = u; l.download = 'call-analyses.csv'; l.click(); URL.revokeObjectURL(u); toast('فایل CSV ساخته شد');
   };
-  v.append(tools, holder, exp);
+  v.append(sum, tools, chips, holder, exp);
   const draw = () => {
-    const q = inp.value.trim(); let rows = all.filter((a) => !q || (a.dst_masked || '').includes(q) || sellerName(a).includes(q));
+    const q = inp.value.trim(); let rows = all.filter((a) => (gradeF === 'all' || a.grade === gradeF) && (!q || (a.dst_masked || '').includes(q) || sellerName(a).includes(q) || (a.seller_ext || '') === q));
     rows = [...rows].sort((a, b) => sel.value === 'hi' ? (b.overall_score ?? -1) - (a.overall_score ?? -1) : sel.value === 'lo' ? (a.overall_score ?? 101) - (b.overall_score ?? 101) : 0);
     holder.replaceChildren(); shown = rows; exp.hidden = !rows.length;
     if (!rows.length) { holder.append(empty('search', 'موردی پیدا نشد', 'عبارت دیگری را جستجو کنید.')); return; }
@@ -403,7 +413,7 @@ async function renderCompare() {
   if (!r.data.length) { v.append(empty('compare', 'هنوز داده‌ی کافی نیست', 'بعد از تحلیل چند تماس، رتبه‌بندی فروشنده‌ها اینجا می‌آید.')); return; }
   v.append(secHead('compare', 'میانگین امتیاز فروشنده‌ها')); const l = el('div', 'list');
   r.data.forEach((s, i) => {
-    const row = el('div', 'bar-row'); row.append(el('span', 'rk', ['🥇', '🥈', '🥉'][i] || fa.format(i + 1)));
+    const row = el('button', 'bar-row'); row.title = 'نمایش تماس‌های این فروشنده'; row.onclick = () => { histSeed = sellerName(s); setTab('history'); }; row.append(el('span', 'rk', ['🥇', '🥈', '🥉'][i] || fa.format(i + 1)));
     const g = el('div'); g.append(el('div', 'nm', sellerName(s)), el('div', 'sb', fa.format(s.calls) + ' تماس تحلیل‌شده', { style: 'font-size:12.5px;color:var(--text-2)' }));
     const bt = el('div', 'bt'), f = el('i'); bt.append(f); g.append(bt); requestAnimationFrame(() => requestAnimationFrame(() => { f.style.width = Math.round(s.avg_score) + '%'; }));
     row.append(g, el('span', 'num', fa.format(Math.round(s.avg_score)))); l.append(row);
@@ -433,6 +443,7 @@ function followNewJob(jobs) {
 /* ---------- راه‌اندازی ---------- */
 $('#logo').append(icon('logo', 'fill'));
 $('#settings').append(icon('settings')); $('#theme').append(icon('theme'));
+$('#refresh').append(icon('refresh')); $('#refresh').onclick = () => { const k = tab; if (k === 'analysis') { chrome.storage.local.get('focusUid').then(({ focusUid }) => focusUid && load(focusUid)); } else setTab(k); toast('به‌روزرسانی شد'); };
 $('#settings').onclick = () => chrome.runtime.openOptionsPage();
 const THEME_FA = { auto: 'خودکار', light: 'روشن', dark: 'تیره' };
 $('#theme').onclick = async () => { const { theme = 'auto' } = await chrome.storage.local.get('theme'); const n = { auto: 'light', light: 'dark', dark: 'auto' }[theme] || 'auto'; applyTheme(n); await chrome.storage.local.set({ theme: n }); toast('تم: ' + THEME_FA[n]); };
