@@ -27,7 +27,7 @@ class Transcript:
 
     @classmethod
     def from_json(cls, data: list[dict], provider: str = "") -> "Transcript":
-        segs = [Segment(**d) for d in data]
+        segs = [Segment(**{k: v for k, v in d.items() if k in Segment.__dataclass_fields__}) for d in data]
         return cls(segs, provider=provider, diarized=any(s.speaker for s in segs))
 
 

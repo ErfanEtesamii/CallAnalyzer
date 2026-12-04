@@ -40,6 +40,8 @@ const ICONS = {
   refresh: ['M20 11a8 8 0 1 0-2 6', 'M20 5v6h-6'],
   swap: ['M7 7h13', 'M16 3l4 4-4 4', 'M17 17H4', 'M8 13l-4 4 4 4'],
   chevron: ['M6 9l6 6 6-6'],
+  pause: ['M7 5h3.5v14H7z', 'M13.5 5H17v14h-3.5z'],
+  select: ['M5 12.5l4.5 4.5L19 7.5', 'M4 4h16v16H4z'],
   search: ['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', 'M20 20l-4-4'],
   bulb: ['M9 18h6', 'M10 21h4', 'M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z'],
   inbox: ['M4 13l2-8h12l2 8', 'M4 13v6h16v-6', 'M4 13h5l1 2h4l1-2h5'],
@@ -141,7 +143,7 @@ function hero(a, r, jump) {
   [['calendar', dateFa(a.call_datetime)], ['user', sellerName(a)], ['phone', a.dst_masked, 'ltr'], ['clock', a.real_duration ? mmss(a.real_duration) : '']].forEach(([i, t, c]) => { if (t) meta.append(withIcon(i, t, c)); });
   s.append(meta);
   if (a.transcript && a.transcript.segments.length) s.append(callStrip(a, r, jump));
-  s.append(el('p', 'conf', 'اطمینان تحلیل: ' + fa.format(Math.round((o.confidence || 0) * 100)) + '٪'));
+  s.append(el('p', 'conf', 'اطمینان تحلیل: ' + fa.format(Math.round((o.confidence || 0) * 100)) + '٪' + (a.transcript && a.transcript.provider ? ' · موتور متن: ' + a.transcript.provider : '') + (a.cost_usd ? ' · هزینه ≈ ' + fa1.format(a.cost_usd * 100) + ' سنت' : '')));
   return s;
 }
 
@@ -167,6 +169,14 @@ function renderAnalysis(a, audio) {
   };
 
   v.append(hero(a, r, jump));
+  const q = a.quality;
+  if (q && q.level && q.level !== 'ok') {
+    const qb = el('div', 'qbar ' + q.level); qb.append(icon('alert'));
+    const tx = el('div', 'tx'); tx.append(el('b', null, q.level === 'bad' ? 'اعتماد به متن پایین است' : 'متن کاملاً قابل‌اتکا نیست'), el('span', null, (q.reasons || []).join(' ')));
+    qb.append(tx);
+    if (a.has_audio) { const rb = el('button', 'btn sm primary', 'پردازش مجدد'); rb.onclick = () => api(`/api/v1/analyses/${a.id}/reprocess`, { method: 'POST' }).then((x) => { toast(x.error || 'پردازش مجدد شروع شد'); if (!x.error) load(a.unique_id); }); qb.append(rb); }
+    v.append(qb);
+  }
   (r.warnings || []).forEach((w) => { const al = el('div', 'alert'); al.append(icon('alert'), el('span', null, w)); v.append(al); });
 
   const cs = r.customer_status || {};
@@ -257,16 +267,63 @@ function renderAnalysis(a, audio) {
   /* ترنسکریپت */
   if (tr && tr.segments.length) {
     const box = el('div', 'panel tr-wrap'); box.hidden = true; trBox = box;
-    if (audio) box.append(audio);
     const find = el('label', 'field slim'); const fi = el('input', null, null, { type: 'search', placeholder: 'جستجو در مکالمه', 'aria-label': 'جستجو در مکالمه' }); find.append(icon('search'), fi); box.append(find);
     const bw = el('div', 'bubbles');
-    tr.segments.forEach((s) => { if (CALive.isSpecial(s)) { const n = LiveView.sysNote(s); if (s.speaker === 'ivr') n.body.append(el('p', 'ln', s.text)); bubbles.push({ t: s.start, e: n.row }); bw.append(n.row); return; } const b = el('button', 'b ' + (s.speaker === seller || !s.speaker ? 's' : 'c')); b.append(el('small', null, mmss(s.start) + (s.speaker === seller ? ' فروشنده' : s.speaker ? ' مشتری' : '')), document.createTextNode(s.text)); b.onclick = () => jump(s.start); bubbles.push({ t: s.start, e: b }); bw.append(b); });
+    let editing = false;
+    tr.segments.forEach((s, idx) => { if (CALive.isSpecial(s)) { const n = LiveView.sysNote(s); if (s.speaker === 'ivr') n.body.append(el('p', 'ln', s.text)); bubbles.push({ t: s.start, e: n.row }); bw.append(n.row); return; } const b = el('button', 'b ' + (s.speaker === seller || !s.speaker ? 's' : 'c')); b.append(el('small', null, mmss(s.start) + (s.speaker === seller ? ' فروشنده' : s.speaker ? ' مشتری' : '')), document.createTextNode(s.text)); b.onclick = () => { if (editing) openEditor(idx, s, b); else jump(s.start); }; bubbles.push({ t: s.start, e: b }); bw.append(b); });
+    const dirty = el('div', 'qbar warn'); dirty.hidden = true; dirty.append(icon('check'));
+    const dtx = el('div', 'tx'); dtx.append(el('b', null, 'اصلاح ذخیره شد'), el('span', null, 'برای به‌روزشدن امتیازها «تحلیل مجدد» را بزنید.')); dirty.append(dtx);
+    const rb2 = el('button', 'btn sm primary', 'تحلیل مجدد'); rb2.onclick = () => api(`/api/v1/analyses/${a.id}/reanalyze`, { method: 'POST' }).then(() => { toast('تحلیل مجدد شروع شد'); load(a.unique_id); }); dirty.append(rb2);
+    const closeEd = () => document.querySelectorAll('.editor').forEach((x) => x.remove());
+    const otherSp = (cur) => (cur === seller ? ((r.participants || {}).customer_speaker || (tr.segments.find((x) => x.speaker && x.speaker !== seller && !CALive.isSpecial(x)) || {}).speaker || 'customer') : seller);
+    function openEditor(idx2, sg, bub) {
+      closeEd();
+      const ed = el('div', 'editor'); const ta = el('textarea', null, null, { rows: 3, 'aria-label': 'ویرایش جمله' }); ta.value = sg.text;
+      const row = el('div', 'btns');
+      const save = el('button', 'btn sm primary', 'ذخیره'); const sw = el('button', 'btn sm', null); sw.append(icon('swap'), document.createTextNode('عوض‌کردن گوینده')); const cn = el('button', 'btn sm', 'بستن');
+      save.onclick = async () => { const t = ta.value.trim(); if (!t || t === sg.text) { closeEd(); return; } const x = await api(`/api/v1/analyses/${a.id}/segments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ index: idx2, text: t }) }); if (x.error) { toast(x.error); return; } sg.text = t; bub.lastChild.textContent = t; dirty.hidden = false; closeEd(); toast('ذخیره شد'); };
+      sw.onclick = async () => { const to = otherSp(sg.speaker); const x = await api(`/api/v1/analyses/${a.id}/segments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ index: idx2, speaker: to }) }); if (x.error) { toast(x.error); return; } sg.speaker = to; const isS = to === seller; bub.className = 'b ' + (isS ? 's' : 'c'); bub.firstChild.textContent = mmss(sg.start) + (isS ? ' فروشنده' : ' مشتری'); dirty.hidden = false; closeEd(); toast('گوینده عوض شد'); };
+      cn.onclick = closeEd; row.append(save, sw, cn); ed.append(ta, row); bub.after(ed); ta.focus();
+    }
+    const edTg = el('button', 'link', 'ویرایش متن'); edTg.onclick = () => { editing = !editing; box.classList.toggle('editing', editing); edTg.textContent = editing ? 'پایان ویرایش' : 'ویرایش متن'; if (!editing) closeEd(); else toast('روی هر جمله بزنید'); };
+    box.prepend(dirty);
     box.append(bw);
     fi.oninput = () => { const q = fi.value.trim(); bubbles.forEach((b) => { b.e.hidden = !!q && !b.e.textContent.includes(q); }); };
     const tg = el('button', 'link', 'نمایش ترنسکریپت'); trOpen = (open) => { box.hidden = !open; tg.textContent = open ? 'پنهان‌کردن' : 'نمایش ترنسکریپت'; };
     tg.onclick = () => trOpen(box.hidden);
-    v.append(secHead('chat', 'ترنسکریپت (' + fa.format(tr.segments.length) + ' بخش)', tg), box);
+    const hx = el('span', 'hx'); hx.append(edTg, tg);
+    v.append(secHead('chat', 'ترنسکریپت (' + fa.format(tr.segments.length) + ' بخش)', hx), box);
   }
+
+  /* پخش‌کننده‌ی ثابت */
+  if (audio) {
+    const pl = el('div', 'player'); pl.hidden = true;
+    const pb = el('button', 'pbtn', null, { 'aria-label': 'پخش/توقف' }); pb.append(icon('play', 'fill'));
+    const seek = el('input', null, null, { type: 'range', min: 0, max: 1000, value: 0, 'aria-label': 'جابه‌جایی در صدا', dir: 'ltr' });
+    const tm = el('span', 'ptime', mmss(0)); const sp = el('button', 'pspeed', '۱x', { 'aria-label': 'سرعت پخش' });
+    pl.append(pb, seek, tm, sp); document.body.append(pl);
+    const speeds = [1, 1.5, 2]; let si = 0;
+    sp.onclick = () => { si = (si + 1) % speeds.length; audio.playbackRate = speeds[si]; sp.textContent = fa1.format(speeds[si]) + 'x'; };
+    pb.onclick = () => (audio.paused ? audio.play().catch(() => {}) : audio.pause());
+    audio.onplay = () => pb.replaceChildren(icon('pause', 'fill')); audio.onpause = () => pb.replaceChildren(icon('play', 'fill'));
+    audio.onloadedmetadata = () => { pl.hidden = false; };
+    seek.oninput = () => { if (audio.duration) audio.currentTime = seek.value / 1000 * audio.duration; };
+    let last = null;
+    audio.ontimeupdate = () => {
+      if (audio.duration) seek.value = Math.round(audio.currentTime / audio.duration * 1000);
+      tm.textContent = mmss(audio.currentTime);
+      if (!bubbles.length || (trBox && trBox.hidden)) return;
+      let best = bubbles[0]; for (const b of bubbles) if (b.t <= audio.currentTime) best = b;
+      if (best !== last) { bubbles.forEach((b) => b.e.classList.remove('hit')); best.e.classList.add('hit'); last = best; best.e.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' }); }
+    };
+  }
+
+  /* یادداشت مدیر */
+  const nv = el('div', 'notes panel');
+  (a.notes || []).forEach((n) => { const it = el('div', 'note-it'); it.append(el('p', null, n.text), el('small', null, dateFa(n.created_at * 1000))); nv.append(it); });
+  const nf = el('div', 'note-add'); const nt = el('textarea', null, null, { rows: 2, placeholder: 'یادداشت مدیر برای این تماس…', 'aria-label': 'یادداشت' });
+  const ns = el('button', 'btn sm primary', 'ثبت یادداشت'); ns.onclick = async () => { const t = nt.value.trim(); if (!t) return; const x = await api(`/api/v1/analyses/${a.id}/notes`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t }) }); if (x.error) { toast(x.error); return; } toast('یادداشت ثبت شد'); load(a.unique_id, true); };
+  nf.append(nt, ns); nv.append(nf); v.append(secHead('list', 'یادداشت مدیر'), nv);
 
   /* ابزارها */
   const act = el('div', 'btns');
@@ -302,7 +359,7 @@ let loadSeq = 0;
 async function load(uid, silent) {
   if (LiveView.isShowing(uid)) return;
   const my = ++loadSeq; // نمای زنده همین تماس در حال اجراست
-  clearTimeout(timer); LiveView.stop(); stopWatch();
+  clearTimeout(timer); LiveView.stop(); stopWatch(); document.querySelector('.player')?.remove();
   if (!silent) $('#view').replaceChildren(skeleton());
   const r = await api('/api/v1/analyses/by-unique-id/' + encodeURIComponent(uid));
   if (r.error) {
@@ -371,8 +428,9 @@ async function renderHistory() {
   if (!all.length) { v.append(empty('history', 'هنوز تحلیلی ندارید', 'بعد از تحلیل اولین تماس، اینجا فهرست می‌شود.')); return; }
   const tools = el('div', 'tools'); const fld = el('label', 'field'); const inp = el('input', null, null, { type: 'search', placeholder: 'شماره یا فروشنده', 'aria-label': 'جستجو' }); fld.append(icon('search'), inp);
   const sel = el('select', 'sel', null, { 'aria-label': 'مرتب‌سازی' }); [['new', 'تازه‌ترین'], ['hi', 'بالاترین امتیاز'], ['lo', 'پایین‌ترین امتیاز']].forEach(([k, t]) => sel.append(Object.assign(el('option', null, t), { value: k })));
-  tools.append(fld, sel); if (histSeed) { inp.value = histSeed; histSeed = ''; }
-  const holder = el('div'); let shown = all;
+  const selBtn = el('button', 'btn sm', null); selBtn.append(icon('select'), document.createTextNode('انتخاب')); selBtn.style.gridColumn = '1/-1'; selBtn.style.justifySelf = 'start';
+  tools.append(fld, sel, selBtn); if (histSeed) { inp.value = histSeed; histSeed = ''; }
+  const holder = el('div'); let shown = all; let selMode = false; const picked = new Map();
   const scored = all.filter((a) => a.overall_score != null);
   const avg = scored.length ? scored.reduce((m, a) => m + a.overall_score, 0) / scored.length : null;
   const sum = el('div', 'tiles');
@@ -381,12 +439,21 @@ async function renderHistory() {
   let gradeF = 'all'; const chips = el('div', 'chips', null, { role: 'group', 'aria-label': 'فیلتر درجه' });
   [['all', 'همه'], ['A', 'A'], ['B', 'B'], ['C', 'C'], ['D', 'D'], ['F', 'F']].forEach(([k, t]) => { const b = el('button', 'fchip' + (k === 'all' ? '' : ' g-' + k), t, { 'aria-pressed': k === 'all' }); b.onclick = () => { gradeF = k; chips.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); }; chips.append(b); });
   const exp = el('button', 'link', null); exp.append(icon('download'), document.createTextNode(' خروجی CSV')); exp.style.justifySelf = 'start';
-  exp.onclick = () => {
-    const rowsCsv = shown.map((a) => [a.call_datetime, sellerName(a), a.seller_ext || '', a.dst_masked || '', a.overall_score != null ? Math.round(a.overall_score) : '', a.grade || '', STAGE[a.customer_stage] || a.customer_stage || '', a.unique_id]);
+  const shownCsv = (list) => {
+    const rowsCsv = list.map((a) => [a.call_datetime, sellerName(a), a.seller_ext || '', a.dst_masked || '', a.overall_score != null ? Math.round(a.overall_score) : '', a.grade || '', STAGE[a.customer_stage] || a.customer_stage || '', a.unique_id]);
     const csv = CACsv.toCsv(['تاریخ تماس', 'فروشنده', 'داخلی', 'شماره (ماسک‌شده)', 'امتیاز', 'درجه', 'وضعیت مشتری', 'شناسه'], rowsCsv);
     const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); const l = el('a'); l.href = u; l.download = 'call-analyses.csv'; l.click(); URL.revokeObjectURL(u); toast('فایل CSV ساخته شد');
   };
-  v.append(sum, tools, chips, holder, exp);
+  exp.onclick = () => shownCsv(shown);
+  const bar = el('div', 'selbar'); bar.hidden = true;
+  const cnt = el('b'); const bRe = el('button', 'btn sm primary', 'پردازش مجدد'); const bCsv = el('button', 'btn sm', 'CSV انتخاب‌شده'); const bX = el('button', 'btn sm', 'لغو');
+  bar.append(cnt, bRe, bCsv, bX);
+  const refreshBar = () => { bar.hidden = !selMode || !picked.size; cnt.textContent = fa.format(picked.size) + ' مورد'; };
+  selBtn.onclick = () => { selMode = !selMode; picked.clear(); selBtn.lastChild.textContent = selMode ? 'پایان انتخاب' : 'انتخاب'; draw(); refreshBar(); };
+  bX.onclick = () => { picked.clear(); draw(); refreshBar(); };
+  bCsv.onclick = () => { shownCsv([...picked.values()]); };
+  bRe.onclick = async () => { const items = [...picked.values()]; let ok = 0, fail = 0; bRe.disabled = true; for (const a of items) { const x = await api(`/api/v1/analyses/${a.id}/reprocess`, { method: 'POST' }); if (x.error) fail++; else ok++; } bRe.disabled = false; toast(fa.format(ok) + ' مورد شروع شد' + (fail ? ' · ' + fa.format(fail) + ' ناموفق (صدا روی سرور نیست)' : '')); picked.clear(); draw(); refreshBar(); };
+  v.append(sum, tools, chips, holder, exp, bar);
   const draw = () => {
     const q = inp.value.trim(); let rows = all.filter((a) => (gradeF === 'all' || a.grade === gradeF) && (!q || (a.dst_masked || '').includes(q) || sellerName(a).includes(q) || (a.seller_ext || '') === q));
     rows = [...rows].sort((a, b) => sel.value === 'hi' ? (b.overall_score ?? -1) - (a.overall_score ?? -1) : sel.value === 'lo' ? (a.overall_score ?? 101) - (b.overall_score ?? 101) : 0);
@@ -394,21 +461,30 @@ async function renderHistory() {
     if (!rows.length) { holder.append(empty('search', 'موردی پیدا نشد', 'عبارت دیگری را جستجو کنید.')); return; }
     const l = el('div', 'list');
     rows.forEach((a) => {
-      const b = el('button', 'item'); b.append(a.grade ? el('span', 'mini s-' + a.grade, a.grade) : el('span', 'mini none', '؟'));
+      const b = el('button', 'item' + (picked.has(a.id) ? ' picked' : '')); if (selMode) b.append(el('span', 'ck' + (picked.has(a.id) ? ' on' : ''))); b.append(a.grade ? el('span', 'mini s-' + a.grade, a.grade) : el('span', 'mini none', '؟'));
       const g = el('div', 'grow'); g.append(el('span', 'nm', sellerName(a)));
       const sub = el('span', 'sb'); sub.append(el('span', 'ltr', a.dst_masked || ''), document.createTextNode('  ' + dateFa(a.call_datetime))); g.append(sub);
       if (a.customer_stage) g.append(el('span', 'chip brand', STAGE[a.customer_stage] || a.customer_stage));
       b.append(g, el('span', 'num', a.overall_score != null ? fa.format(Math.round(a.overall_score)) : '—'));
-      b.onclick = () => { chrome.storage.local.set({ focusUid: a.unique_id }); setTab('analysis'); }; l.append(b);
+      b.onclick = () => { if (selMode) { picked.has(a.id) ? picked.delete(a.id) : picked.set(a.id, a); draw(); refreshBar(); return; } chrome.storage.local.set({ focusUid: a.unique_id }); setTab('analysis'); }; l.append(b);
     }); holder.append(l);
   };
   inp.oninput = draw; sel.onchange = draw; draw();
 }
 
 /* ---------- مقایسه ---------- */
+function spark(vals) {
+  const NS = 'http://www.w3.org/2000/svg', W = 120, H = 28, lo = Math.min(...vals), hi = Math.max(...vals), rg = Math.max(1, hi - lo);
+  const sv = document.createElementNS(NS, 'svg'); sv.setAttribute('viewBox', `0 0 ${W} ${H}`); sv.setAttribute('class', 'spark'); sv.setAttribute('aria-hidden', 'true');
+  const pts = vals.map((x, i) => [W - (i / (vals.length - 1)) * (W - 4) - 2, H - 3 - ((x - lo) / rg) * (H - 6)]);
+  const pl = document.createElementNS(NS, 'polyline'); pl.setAttribute('points', pts.map((p) => p.join(',')).join(' ')); sv.append(pl);
+  const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', pts[pts.length - 1][0]); c.setAttribute('cy', pts[pts.length - 1][1]); c.setAttribute('r', 2.6); sv.append(c);
+  return sv;
+}
 async function renderCompare() {
   const v = $('#view'); v.replaceChildren(skeleton());
-  const r = await api('/api/v1/sellers/stats'); v.replaceChildren();
+  const [r, hist] = await Promise.all([api('/api/v1/sellers/stats'), api('/api/v1/analyses?limit=200&status=done')]); v.replaceChildren();
+  const byS = {}; ((hist.data && hist.data.items) || []).filter((x) => x.overall_score != null).sort((x, y) => String(x.call_datetime).localeCompare(String(y.call_datetime))).forEach((x) => (byS[x.seller_ext] = byS[x.seller_ext] || []).push(x.overall_score));
   if (r.error) { v.append(errState('دریافت آمار ممکن نشد', r, renderCompare)); return; }
   if (!r.data.length) { v.append(empty('compare', 'هنوز داده‌ی کافی نیست', 'بعد از تحلیل چند تماس، رتبه‌بندی فروشنده‌ها اینجا می‌آید.')); return; }
   v.append(secHead('compare', 'میانگین امتیاز فروشنده‌ها')); const l = el('div', 'list');
@@ -416,21 +492,40 @@ async function renderCompare() {
     const row = el('button', 'bar-row'); row.title = 'نمایش تماس‌های این فروشنده'; row.onclick = () => { histSeed = sellerName(s); setTab('history'); }; row.append(el('span', 'rk', ['🥇', '🥈', '🥉'][i] || fa.format(i + 1)));
     const g = el('div'); g.append(el('div', 'nm', sellerName(s)), el('div', 'sb', fa.format(s.calls) + ' تماس تحلیل‌شده', { style: 'font-size:12.5px;color:var(--text-2)' }));
     const bt = el('div', 'bt'), f = el('i'); bt.append(f); g.append(bt); requestAnimationFrame(() => requestAnimationFrame(() => { f.style.width = Math.round(s.avg_score) + '%'; }));
+    const ser = byS[s.seller_ext] || [];
+    if (ser.length >= 2) { g.append(spark(ser)); const half = Math.ceil(ser.length / 2), a1 = ser.slice(0, half).reduce((m, x) => m + x, 0) / half, a2 = ser.slice(half).reduce((m, x) => m + x, 0) / (ser.length - half), d = Math.round(a2 - a1); g.append(el('span', 'trend ' + (d > 1 ? 'up' : d < -1 ? 'down' : ''), (d > 1 ? '▲ ' : d < -1 ? '▼ ' : '● ') + fa.format(Math.abs(d)) + ' امتیاز نسبت به نیمه‌ی اول')); }
     row.append(g, el('span', 'num', fa.format(Math.round(s.avg_score)))); l.append(row);
   });
   v.append(l, el('p', 'fine', 'میانگین امتیازِ همه‌ی تماس‌های تحلیل‌شده‌ی هر فروشنده. برای نتیجه‌ی قابل‌اتکا، دست‌کم چند تماس لازم است.'));
 }
 
+/* ---------- نیازمند توجه ---------- */
+async function renderAttention() {
+  const v = $('#view'); v.replaceChildren(skeleton());
+  const [done, failed] = await Promise.all([api('/api/v1/analyses?limit=200&status=done'), api('/api/v1/analyses?limit=30&status=failed')]);
+  v.replaceChildren();
+  if (done.error) { v.append(errState('دریافت اطلاعات ممکن نشد', done, renderAttention)); return; }
+  const items = done.data.items, low = items.filter((a) => a.overall_score != null && a.overall_score < 50).sort((a, b) => a.overall_score - b.overall_score).slice(0, 15);
+  const fails = (failed.data && failed.data.items) || [];
+  const open = (a) => { chrome.storage.local.set({ focusUid: a.unique_id }); setTab('analysis'); };
+  const row = (a, tag) => { const b = el('button', 'item'); b.append(a.grade ? el('span', 'mini s-' + a.grade, a.grade) : el('span', 'mini none', '!')); const g = el('div', 'grow'); g.append(el('span', 'nm', sellerName(a))); const sb = el('span', 'sb'); sb.append(el('span', 'ltr', a.dst_masked || ''), document.createTextNode('  ' + dateFa(a.call_datetime))); g.append(sb, el('span', 'chip warm', tag)); b.append(g, el('span', 'num', a.overall_score != null ? fa.format(Math.round(a.overall_score)) : '—')); b.onclick = () => open(a); return b; };
+  const total = low.length + fails.length;
+  const hd = el('div', 'tiles'); [['نیازمند توجه', fa.format(total)], ['امتیاز زیر ۵۰', fa.format(low.length)], ['ناموفق', fa.format(fails.length)]].forEach(([k, x]) => { const t = el('div', 'tile'); t.append(el('small', null, k), el('b', 'big', x)); hd.append(t); }); v.append(hd);
+  if (!total) { v.append(empty('check', 'همه‌چیز مرتب است', 'تماسی با امتیاز پایین یا پردازش ناموفق وجود ندارد.')); return; }
+  if (low.length) { v.append(secHead('flag', 'تماس‌های با امتیاز پایین')); const l = el('div', 'list'); low.forEach((a) => l.append(row(a, 'نیاز به کوچینگ'))); v.append(l); }
+  if (fails.length) { v.append(secHead('alert', 'پردازش ناموفق')); const l = el('div', 'list'); fails.forEach((a) => l.append(row(a, a.error_message || 'ناموفق'))); v.append(l); }
+}
+
 /* ---------- ناوبری ---------- */
-const TABS = [['analysis', 'تحلیل', 'analysis'], ['queue', 'صف', 'queue'], ['history', 'تاریخچه', 'history'], ['compare', 'مقایسه', 'compare']];
+const TABS = [['analysis', 'تحلیل', 'analysis'], ['queue', 'صف', 'queue'], ['history', 'تاریخچه', 'history'], ['attention', 'توجه', 'alert'], ['compare', 'مقایسه', 'compare']];
 function buildNav() {
   const nav = $('nav.tabs');
   TABS.forEach(([k, t, ic]) => { const b = el('button', null, null, { role: 'tab', id: 'tab-' + k, 'data-tab': k, 'aria-selected': k === 'analysis' }); const p = el('span', 'pill'); p.append(icon(ic)); b.append(p, el('span', null, t)); if (k === 'queue') { const bd = el('span', 'badge'); bd.hidden = true; b.append(bd); } b.onclick = () => setTab(k); nav.append(b); });
 }
 function setTab(t) {
-  tab = t; clearTimeout(timer); LiveView.stop(); stopWatch(); window.scrollTo(0, 0);
+  tab = t; clearTimeout(timer); LiveView.stop(); stopWatch(); document.querySelector('.player')?.remove(); chrome.storage.local.set({ lastTab: t }); window.scrollTo(0, 0);
   document.querySelectorAll('nav.tabs [role=tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === t));
-  ({ analysis: async () => { const { focusUid, backendUrl, token } = await chrome.storage.local.get(['focusUid', 'backendUrl', 'token']); if (!backendUrl || !token) { $('#view').replaceChildren(empty('settings', 'اول اتصال را تنظیم کنید', 'آدرس سرور تحلیل و توکن دسترسی را در تنظیمات وارد کنید. بعد از آن، تماس‌ها را در صفحه‌ی پنل انتخاب و تحلیل کنید.', { label: 'باز کردن تنظیمات', fn: () => chrome.runtime.openOptionsPage() })); return; } focusUid ? load(focusUid) : (viewKind = 'empty', $('#view').replaceChildren(empty('analysis', 'هنوز تماسی انتخاب نشده', 'در صفحه‌ی پنل روی امتیاز یک تماس بزنید، یا از تاریخچه یکی را باز کنید.', { label: 'رفتن به تاریخچه', fn: () => setTab('history') }))); }, queue: renderQueue, history: renderHistory, compare: renderCompare }[t])();
+  ({ analysis: async () => { const { focusUid, backendUrl, token } = await chrome.storage.local.get(['focusUid', 'backendUrl', 'token']); if (!backendUrl || !token) { $('#view').replaceChildren(empty('settings', 'اول اتصال را تنظیم کنید', 'آدرس سرور تحلیل و توکن دسترسی را در تنظیمات وارد کنید. بعد از آن، تماس‌ها را در صفحه‌ی پنل انتخاب و تحلیل کنید.', { label: 'باز کردن تنظیمات', fn: () => chrome.runtime.openOptionsPage() })); return; } focusUid ? load(focusUid) : (viewKind = 'empty', $('#view').replaceChildren(empty('analysis', 'هنوز تماسی انتخاب نشده', 'در صفحه‌ی پنل روی امتیاز یک تماس بزنید، یا از تاریخچه یکی را باز کنید.', { label: 'رفتن به تاریخچه', fn: () => setTab('history') }))); }, queue: renderQueue, history: renderHistory, attention: renderAttention, compare: renderCompare }[t])();
 }
 
 /** اگر پنل «خالی» است و کاری وارد پردازش شد، خودکار نمای زنده‌اش را باز کن (بدون ربودن گزارشی که کاربر می‌خواند). */
@@ -457,4 +552,9 @@ chrome.storage.onChanged.addListener((ch) => {
   if (r.error) { c.className = 'conn bad'; c.lastChild.textContent = r.code === 'no_config' ? 'تنظیم نشده' : r.code === 'auth' ? 'توکن نادرست' : 'قطع'; c.title = r.error + ' (برای باز کردن تنظیمات بزنید)'; c.style.cursor = 'pointer'; c.onclick = () => chrome.runtime.openOptionsPage(); }
   else { c.className = 'conn ok'; c.lastChild.textContent = 'متصل'; }
 })();
-buildNav(); setTab('analysis');
+buildNav();
+addEventListener('keydown', (e) => {
+  if (e.altKey && /^[1-5]$/.test(e.key)) { e.preventDefault(); setTab(TABS[+e.key - 1][0]); }
+  else if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName)) { const i = document.querySelector('.field input'); if (i) { e.preventDefault(); i.focus(); } }
+});
+chrome.storage.local.get('lastTab').then(({ lastTab }) => setTab(TABS.some((x) => x[0] === lastTab) ? lastTab : 'analysis'));

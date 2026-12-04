@@ -207,3 +207,33 @@ def test_reprocess_and_reanalyze_status_immediately(tmp_path):
     g = c.get(f"/api/v1/analyses/{aid}", headers=h).json()
     assert g["has_audio"] in (True, False)
     c.post(f"/api/v1/analyses/{aid}/reprocess", headers=h)  # حتی اگر صدا نباشد خطای تمیز است، نه ۵۰۰
+
+
+def test_transcript_quality_levels():
+    from app.main import transcript_quality
+    ok = {"segments": [{"speaker": "seller" if i % 2 else "customer", "text": "جمله"} for i in range(8)]}
+    assert transcript_quality(ok)["level"] == "ok"
+    bad = {"segments": [{"speaker": "seller", "text": "[نامفهوم]"}] * 6}
+    assert transcript_quality(bad)["level"] == "bad"
+    assert transcript_quality(None)["level"] == "bad"
+
+
+def test_segment_edit_roundtrip(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.config import Settings
+    from app.main import create_app
+    from app.stt.base import Transcript
+    s = Settings(storage_dir=str(tmp_path), database_url=f"sqlite:///{tmp_path}/b.db", api_token="tok", stt_provider="mock")
+    app = create_app(s, llm=object(), stt_factory=lambda: None)
+    c = TestClient(app); h = {"Authorization": "Bearer tok"}
+    from app.db import DB
+    db = DB(s.database_url)
+    aid = db.create_analysis(unique_id="e1", filename="x", call_datetime="2026-01-01 10:00:00", status="done")
+    db.save_transcript(aid, "mock", [{"start": 0, "end": 2, "text": "سلام", "speaker": "seller"}], {})
+    r = c.post(f"/api/v1/analyses/{aid}/segments", headers=h, json={"index": 0, "text": "سلام وقت بخیر", "speaker": "customer"})
+    assert r.status_code == 200, r.text
+    g = c.get(f"/api/v1/analyses/{aid}", headers=h).json()
+    assert g["transcript"]["segments"][0]["text"] == "سلام وقت بخیر" and g["transcript"]["segments"][0]["raw_text"] == "سلام"
+    assert Transcript.from_json(g["transcript"]["segments"]).segments[0].speaker == "customer"
+    assert c.post(f"/api/v1/analyses/{aid}/segments", headers=h, json={"index": 9, "text": "x"}).status_code == 404

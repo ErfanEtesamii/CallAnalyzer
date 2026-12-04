@@ -45,6 +45,29 @@ class OverrideIn(BaseModel):
     note: str = ""
 
 
+class SegEditIn(BaseModel):
+    index: int
+    text: str | None = None
+    speaker: str | None = None
+
+
+def transcript_quality(tr: dict | None) -> dict:
+    """سطح اعتماد متن از نشانه‌های ساده: نامفهوم‌ها، تعداد جمله‌ها، ناشناخته‌بودن گوینده‌ها. level: ok | warn | bad"""
+    segs = [x for x in (tr or {}).get("segments", []) if x.get("speaker") not in ("music", "ivr")]
+    if not segs:
+        return {"level": "bad", "reasons": ["متنی ثبت نشده است."], "unclear": 0}
+    unclear = sum(1 for x in segs if "نامفهوم" in (x.get("text") or ""))
+    ratio = unclear / len(segs)
+    speakers = {x.get("speaker") for x in segs if x.get("speaker")}
+    reasons = []
+    if ratio > 0.25: reasons.append("بخش بزرگی از متن نامفهوم است.")
+    elif ratio > 0.1: reasons.append("چند بخش نامفهوم است.")
+    if len(segs) < 4: reasons.append("تعداد جمله‌ها بسیار کم است.")
+    if len(speakers) < 2: reasons.append("فقط یک گوینده تشخیص داده شده است.")
+    level = "bad" if ratio > 0.25 or len(segs) < 4 else "warn" if reasons else "ok"
+    return {"level": level, "reasons": reasons, "unclear": unclear, "engine": (tr or {}).get("provider")}
+
+
 class NoteIn(BaseModel):
     text: str
 
@@ -199,7 +222,31 @@ def create_app(settings: Settings | None = None, llm=None, stt_factory=None) -> 
         a = _owned(aid); db.audit(user, "view", aid)
         a["transcript"] = db.get_transcript(aid)
         a["has_audio"] = bool(a.get("audio_path")) and Path(a["audio_path"]).exists()
+        a["quality"] = transcript_quality(a["transcript"])
+        a["cost_usd"] = round(sum(r["cost_estimate"] or 0 for r in db.q("SELECT cost_estimate FROM usage_log WHERE analysis_id=?", (aid,))), 4)
         return a
+
+    @app.post("/api/v1/analyses/{aid}/segments")
+    def edit_segment(aid: int, b: SegEditIn, user: str = Depends(auth)):
+        """اصلاح دستی یک جمله‌ی ترنسکریپت (متن و/یا گوینده). تحلیل بعد از اصلاح با «تحلیل مجدد» به‌روز می‌شود."""
+        a = _owned(aid); tr = db.get_transcript(aid)
+        if not tr or not (0 <= b.index < len(tr["segments"])):
+            raise HTTPException(404, "این جمله پیدا نشد.")
+        sg = tr["segments"][b.index]
+        if b.text is not None:
+            t = b.text.strip()
+            if not t or len(t) > 2000:
+                raise HTTPException(422, "متن نامعتبر است.")
+            sg.setdefault("raw_text", sg.get("text"))
+            sg["text"] = t
+        if b.speaker is not None:
+            if b.speaker not in {"seller", "customer"} and not any(b.speaker == x.get("speaker") for x in tr["segments"]):
+                raise HTTPException(422, "گوینده نامعتبر است.")
+            sg["speaker"] = b.speaker
+        sg["confidence"] = 1.0  # ویرایش دستی = قطعی
+        db.save_transcript(aid, tr["provider"], tr["segments"], tr.get("quality") or {})
+        db.audit(user, "edit_segment", aid)
+        return {"ok": True, "segment": sg}
 
     @app.get("/api/v1/analyses/{aid}/events")
     async def events(aid: int, _: str = Depends(auth)):

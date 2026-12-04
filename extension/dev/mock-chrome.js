@@ -21,7 +21,8 @@
   const C = (id, name, score, extra = {}) => ({ id, name, score, applicable: score != null, confidence: .8, reasoning: extra.r || 'نمونه‌ی توضیح مدل درباره‌ی این معیار بر اساس شواهد مکالمه.', evidence: extra.e || [], improvement: extra.i || '', better_phrase_example: extra.b || '', max_score: 10 });
   const analysis = {
     id: 1, unique_id: 'demo.1', status: 'done', seller_ext: '14', seller_name: null, call_datetime: '2026-11-17T13:34:14', dst_masked: '0912***4302', real_duration: 149, percentile: 68,
-    transcript: { provider: 'mock', segments },
+    transcript: { provider: 'mock', segments }, has_audio: false, cost_usd: 0.012, notes: [{ text: 'مشتری جدی است؛ پیگیری هفته‌ی آینده.', created_at: 1764900000 }],
+    quality: { level: q.get('q') || 'warn', reasons: ['چند بخش نامفهوم است.'], unclear: 2 },
     result: {
       call_validity: { is_analyzable: true, call_type: 'cold_new' }, summary: 'تماس سرد با مدیر منابع انسانی؛ علاقه‌ی اولیه و درخواست کاتالوگ.',
       participants: { seller_speaker: 'S1', customer_speaker: 'S2' },
@@ -67,6 +68,7 @@
       if (p.startsWith('/api/v1/analyses/by-unique-id') || p === '/api/v1/analyses/1') return { data: analysis };
       if (p.startsWith('/api/v1/analyses?')) return { data: { items: q.get('empty') ? [] : history } };
       if (p === '/api/v1/sellers/stats') return { data: [{ seller_ext: '33', calls: 12, avg_score: 81 }, { seller_ext: '14', calls: 20, avg_score: 66 }, { seller_ext: '15', calls: 5, avg_score: 49 }] };
+      if ((m.init || {}).method === 'POST') { window.__posts = (window.__posts || []).concat([[p, (m.init || {}).body || '']]); return { data: { ok: true } }; }
       return { data: {} };
     } },
   };
