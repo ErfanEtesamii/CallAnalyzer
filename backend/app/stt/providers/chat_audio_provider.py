@@ -30,7 +30,7 @@ class ChatAudioSTT:
                  transport: httpx.AsyncBaseTransport | None = None, chunk_seconds: int = 45, compress_bitrate: str = "32k",
                  attempt_timeout: float = 240):
         if not api_key:
-            raise ProviderUnavailable("کلید گپ‌جی‌پی‌تی (DEEPSEEK_API_KEY) تنظیم نشده است")
+            raise ProviderUnavailable("کلید سرویس API (DEEPSEEK_API_KEY) تنظیم نشده است")
         self.api_key, self.base, self.model, self.vocab = api_key, base_url.rstrip("/"), model, vocab
         self.fallback, self.transport, self.chunk_seconds = fallback, transport, chunk_seconds
         self.compress_bitrate, self.attempt_timeout = compress_bitrate, attempt_timeout

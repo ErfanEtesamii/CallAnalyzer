@@ -94,7 +94,7 @@ class Pipeline:
             except Exception:  # noqa: BLE001
                 pass
         if CREDIT.blocked:
-            raise PipelineError("credit_low", "اعتبار سرویس مدل (گپ‌جی‌پی‌تی) تمام شده است؛ حساب را شارژ کنید و سپس «تحلیل مجدد» را بزنید.")
+            raise PipelineError("credit_low", "اعتبار سرویس API تمام شده است؛ حساب را شارژ کنید و سپس «تحلیل مجدد» را بزنید.")
 
     async def run(self, aid: int, raw_path: str) -> None:
         """اجرای کامل؛ هیچ استثنایی به بیرون نشت نمی‌کند."""

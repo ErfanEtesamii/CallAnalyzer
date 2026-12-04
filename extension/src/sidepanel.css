@@ -572,3 +572,64 @@ header.top{gap:4px;padding-inline:12px}
 .wl-st small{font-size:11.5px;color:var(--text-3)}.wl-st b{font-size:15px;font-variant-numeric:tabular-nums}
 .wl-note{font-size:12px;line-height:1.8;color:var(--text-3)}
 .conn.wallet{display:none}
+
+/* ---- کیف پول: کارت شیشه‌ای تیره ---- */
+.wallet{border:1px solid rgba(232,190,98,.3);background:var(--hero-bg);color:var(--hero-text);box-shadow:var(--shadow-3);border-radius:26px;
+  background-image:radial-gradient(110% 120% at 0 0,rgba(79,205,194,.2),transparent 55%),radial-gradient(90% 100% at 100% 100%,rgba(232,190,98,.16),transparent 60%)}
+.wallet::before{display:none}
+.wallet::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(115deg,transparent 42%,rgba(255,255,255,.07) 50%,transparent 58%);background-size:250% 100%;animation:sheen 7s ease-in-out infinite}
+.wallet.bad{border-color:rgba(244,128,120,.5);background-color:#2A1620;background-image:radial-gradient(110% 120% at 0 0,rgba(244,128,120,.25),transparent 55%)}
+.wallet.warn{border-color:rgba(232,190,98,.5)}
+.wl-head{padding:16px 18px;gap:14px;color:inherit;position:relative;z-index:1}
+.wl-gauge{position:relative;width:58px;height:58px;flex:none;display:grid;place-items:center}
+.wl-ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.wl-ring circle{fill:none;stroke-width:4.5;stroke-linecap:round}
+.wl-ring .rt{stroke:rgba(255,255,255,.14)}
+.wl-ring .rf{stroke:var(--gs-b);transition:stroke-dashoffset 1s var(--ease)}.wl-ring .rf.warn{stroke:var(--gs-c)}.wl-ring .rf.bad{stroke:var(--gs-f)}
+.wl-gauge .gi{display:grid;place-items:center;color:var(--gs-c)}.wl-gauge .gi svg{width:22px;height:22px}
+.wl-tx small{color:var(--hero-text-2);font-size:12px}
+.wl-amt{font-family:var(--font-serif);font-size:32px;line-height:1.15;font-weight:700;background:linear-gradient(180deg,#fff,var(--gs-c));-webkit-background-clip:text;background-clip:text;color:transparent}
+.wallet.bad .wl-amt{background:linear-gradient(180deg,#fff,var(--gs-f));-webkit-background-clip:text;background-clip:text}
+.wl-side{display:grid;justify-items:end;gap:6px}
+.wl-pill{background:rgba(79,205,194,.18);color:var(--gs-b);border:1px solid rgba(79,205,194,.35);font-size:12px;font-weight:800;padding:2px 12px;border-radius:var(--r-pill)}
+.wallet.warn .wl-pill{background:rgba(232,190,98,.18);color:var(--gs-c);border-color:rgba(232,190,98,.4)}
+.wallet.bad .wl-pill{background:var(--danger);color:#fff;border-color:transparent}
+.wl-more{font-size:11.5px;color:var(--hero-text-2)}
+.wl-head .chev{color:var(--hero-text-2)}
+.wl-body{position:relative;z-index:1;padding:0 18px 18px;border-top:1px solid var(--hero-line);margin-top:2px;padding-top:14px}
+.wl-bar{background:rgba(255,255,255,.12);height:10px}
+.wl-bar i{background:linear-gradient(90deg,var(--gs-b),var(--gs-c))}
+.wallet.bad .wl-bar i{background:linear-gradient(90deg,var(--gs-d),var(--gs-f))}
+.wl-cap{color:var(--hero-text-2);margin-top:2px}
+.wl-grid{gap:10px}
+.wl-st{display:flex;align-items:center;gap:10px;padding:12px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid var(--hero-line);transition:background var(--t-fast),transform var(--t-fast)}
+.wl-st:hover{background:rgba(255,255,255,.11);transform:translateY(-1px)}
+.wl-st .si{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;flex:none;background:rgba(255,255,255,.1);color:var(--gs-c)}
+.wl-st .si svg{width:18px;height:18px}
+.wl-st .st{display:grid;line-height:1.5;min-width:0}
+.wl-st small{color:var(--hero-text-2);font-size:11.5px}
+.wl-st b,.wl-st .ltr{font-size:15px;font-weight:800;color:var(--hero-text)}
+.wl-st .ltr{font-variant-numeric:tabular-nums}
+.wl-st.hl{grid-column:1/-1;background:linear-gradient(135deg,rgba(79,205,194,.16),rgba(232,190,98,.14))}
+.wl-note{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:12px;line-height:1.85;color:var(--hero-text-2)}
+.wl-note svg{width:16px;height:16px;margin-top:4px;flex:none;color:var(--gs-c)}
+
+/* ---- کیف پول: فشرده‌تر ---- */
+.wallet{margin:8px 10px 0;border-radius:20px}
+.wl-head{padding:9px 14px;gap:10px}
+.wl-gauge{width:40px;height:40px}.wl-gauge .gi svg{width:16px;height:16px}
+.wl-ring circle{stroke-width:5}
+.wl-tx{line-height:1.25}.wl-tx small{font-size:11px}
+.wl-amt{font-size:22px;line-height:1.1}
+.wl-side{gap:2px}.wl-pill{font-size:11px;padding:1px 10px}.wl-more{display:none}
+.wl-head .chev{width:18px;height:18px}
+.wl-body{padding:10px 14px 12px}
+.wl-bar{height:7px}.wl-cap{font-size:11px}
+.wl-grid{gap:6px;grid-template-columns:repeat(3,1fr)}
+.wl-st{flex-direction:column;align-items:flex-start;gap:6px;padding:9px 10px;border-radius:13px}
+.wl-st .si{width:26px;height:26px;border-radius:9px}.wl-st .si svg{width:14px;height:14px}
+.wl-st small{font-size:10.5px;line-height:1.4}.wl-st b,.wl-st .ltr{font-size:13px}
+.wl-st.hl{grid-column:auto;flex-direction:column}
+.wl-note{margin-top:8px;font-size:11px;line-height:1.7}.wl-note svg{width:14px;height:14px;margin-top:3px}
+@media (max-width:340px){.wl-grid{grid-template-columns:1fr 1fr}}
+.wl-st.hl{grid-column:1/-1;flex-direction:row;align-items:center}.wl-st.hl .st{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
