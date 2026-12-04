@@ -86,6 +86,10 @@ def create_app(settings: Settings | None = None, llm=None, stt_factory=None) -> 
     db.fail_interrupted()  # کارهای مانده از قبل از ری‌استارت
     rubric = load_rubric(s.rubric_dir)
     sellers = json.loads(Path(s.sellers_file).read_text(encoding="utf-8")) if Path(s.sellers_file).exists() else {}
+    for ext, v in sellers.items():  # نام فروشنده‌ها همیشه از فایل جاری خوانده شود؛ ردیف‌های قدیمی هم هم‌نام شوند
+        nm = v.get("name") if isinstance(v, dict) else v
+        if nm:
+            db.x("UPDATE analyses SET seller_name=? WHERE seller_ext=? AND (seller_name IS NULL OR seller_name<>?)", (nm, str(ext), nm))
     vocab = Path("domain_vocab.txt").read_text(encoding="utf-8").replace("\n", "، ") if Path("domain_vocab.txt").exists() else ""
     if llm is None:
         if s.llm_provider == "openrouter":  # مدل‌های :free هم هست؛ سقف رایگان: ۲۰ درخواست در دقیقه و ۵۰ در روز

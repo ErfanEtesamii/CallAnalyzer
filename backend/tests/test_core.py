@@ -296,3 +296,17 @@ def test_fetch_balance_matches_quota_error(monkeypatch):
     assert abs(v["balance_usd"] - 0.003146) < 1e-9  # 0.2 - 0.196854
     cr._cache.update(t=0.0, v=None)
     assert asyncio.run(cr.fetch_balance("https://x/v1", "", transport=httpx.MockTransport(handler))) is None
+
+
+def test_seller_names_refresh_existing_rows(tmp_path):
+    import json
+
+    from app.config import Settings
+    from app.db import DB
+    from app.main import create_app
+    sf = tmp_path / "s.json"; sf.write_text(json.dumps({"14": {"name": "خانم حیدریان"}}), encoding="utf-8")
+    s = Settings(storage_dir=str(tmp_path), database_url=f"sqlite:///{tmp_path}/n.db", api_token="t", stt_provider="mock", sellers_file=str(sf))
+    db = DB(s.database_url)
+    aid = db.create_analysis(unique_id="n1", filename="x", call_datetime="2026-01-01 10:00:00", seller_ext="14", seller_name="قدیمی", status="done")
+    create_app(s, llm=object(), stt_factory=lambda: None)
+    assert db.get(aid)["seller_name"] == "خانم حیدریان"
