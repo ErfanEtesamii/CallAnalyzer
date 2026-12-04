@@ -29,8 +29,10 @@ with sync_playwright() as p:
     check("attention: mark-done posts", any("/followups/" in x[0] and x[0].endswith("/done") for x in pg.evaluate("window.__posts||[]")))
     check("attention: card removed", pg.locator(".fcard:not(.errc)").count() == 1)
 
-    pg.goto(URL + "?tab=compare"); pg.wait_for_selector(".wk-card", timeout=8000)
-    check("weekly: seller cards", pg.locator(".wk-card").count() == 2)
+    pg.goto(URL + "?tab=compare"); pg.wait_for_selector(".wk-toggle", timeout=8000)
+    check("weekly: cards hidden by default", not pg.locator(".wk-card").first.is_visible())
+    pg.locator(".wk-toggle").click()
+    check("weekly: seller cards", pg.locator(".wk-card:visible").count() == 2)
     check("weekly: repeated weakness shown", "نقطه‌ضعف تکراری" in pg.inner_text(".weekly"))
     check("weekly: word button", pg.locator(".weekly .btn.primary").count() == 1)
 

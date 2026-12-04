@@ -558,6 +558,9 @@ async function weeklyCard(v) {
     const d = r.data, delta = d.avg != null && d.prev_avg != null ? Math.round((d.avg - d.prev_avg) * 10) / 10 : null;
     const sum = el('div', 'tiles'); [['تماس تحلیل‌شده', fa.format(d.calls)], ['میانگین امتیاز', d.avg == null ? '—' : fa1.format(d.avg)], ['تغییر نسبت به قبل', delta == null ? '—' : (delta > 0 ? '▲ ' : delta < 0 ? '▼ ' : '● ') + fa1.format(Math.abs(delta))]].forEach(([k, x], i) => { const t = el('div', 'tile'); const b = el('b', 'big' + (i === 2 ? (delta > 0 ? ' up' : delta < 0 ? ' down' : '') : ''), x); t.append(el('small', null, k), b); sum.append(t); }); box.append(sum);
     if (!d.sellers.length) { box.append(el('p', 'note', 'در این بازه تماس تحلیل‌شده‌ای نیست.')); return; }
+    const tg = el('button', 'wk-toggle', null, { 'aria-expanded': 'false' }); const tl = el('span', null, 'نمایش تحلیل کارشناس‌ها (ویژه‌ی مدیر)'); const ch = icon('chevron'); ch.classList.add('wk-ch'); tg.append(icon('doc'), tl, ch);
+    const det = el('div', 'wk-det'); det.hidden = true; box.append(tg, det);
+    tg.onclick = () => { const o = det.hidden; det.hidden = !o; tg.setAttribute('aria-expanded', String(o)); tl.textContent = o ? 'پنهان کردن تحلیل کارشناس‌ها' : 'نمایش تحلیل کارشناس‌ها (ویژه‌ی مدیر)'; };
     d.sellers.forEach((s) => {
       const c = el('div', 'wk-card'); const h = el('div', 'wk-h'); const av = el('span', 'fc-av', (s.name.replace(/^(داخلی|خانم|آقای)\s*/, '')[0] || '؟')); const nm = el('div', 'fc-nm'); nm.append(el('b', null, s.name), el('span', 'sb', fa.format(s.calls) + ' تماس'));
       const sc = el('div', 'wk-sc'); sc.append(el('b', null, s.avg == null ? '—' : fa.format(Math.round(s.avg))), el('small', 'trend ' + (s.delta > 0 ? 'up' : s.delta < 0 ? 'down' : ''), s.delta == null ? '' : (s.delta > 0 ? '▲ ' : s.delta < 0 ? '▼ ' : '') + fa1.format(Math.abs(s.delta))));
@@ -567,7 +570,7 @@ async function weeklyCard(v) {
       if (s.weakest.length) { c.append(el('small', 'wk-k', 'ضعیف‌ترین معیارها')); c.append(pill(s.weakest, 'warm')); }
       if (s.strongest.length) { c.append(el('small', 'wk-k', 'قوی‌ترین معیارها')); c.append(pill(s.strongest, 'brand')); }
       if (s.coaching.length) { const ol = el('div', 'wk-co'); s.coaching.forEach((t, i) => { const q = el('div', 'co-i'); q.append(el('span', 'co-n', fa.format(i + 1))); const x = el('div', 'co-x'); if (t.t) x.append(el('b', null, t.t)); x.append(el('span', null, t.d)); q.append(x); ol.append(q); }); c.append(el('small', 'wk-k', 'پیشنهاد کوچینگ'), ol); }
-      box.append(c);
+      det.append(c);
     });
   };
   await draw();

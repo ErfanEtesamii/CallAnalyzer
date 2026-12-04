@@ -714,3 +714,7 @@ html,body{overflow-x:hidden}
 .fcard .btn.primary,.weekly .btn.primary{box-shadow:0 4px 12px -4px rgba(10,111,99,.5)}
 .chip.warm{background:linear-gradient(135deg,#fdf1dc,#fbe6bd);color:#8a5a0f;border:1px solid #f3dba9;border-radius:999px;padding:3px 10px;font-weight:700}
 @media (prefers-reduced-motion:reduce){.fcard,.wk-card{animation:none}}
+.wk-toggle{display:flex;align-items:center;gap:8px;width:100%;border:1px solid var(--border);background:linear-gradient(135deg,var(--surface),var(--surface-2,#f1f4f6));border-radius:14px;padding:11px 14px;font:inherit;font-weight:700;font-size:13px;color:var(--brand-700,#0a6f63);cursor:pointer;box-shadow:var(--shadow-1);transition:transform .15s}
+.wk-toggle:hover{transform:translateY(-1px)}.wk-toggle>svg{width:17px;height:17px}.wk-toggle span{flex:1;text-align:start}
+.wk-ch{transition:transform .25s}.wk-toggle[aria-expanded=true] .wk-ch{transform:rotate(180deg)}
+.wk-det{display:grid;gap:10px}.wk-det[hidden]{display:none}
