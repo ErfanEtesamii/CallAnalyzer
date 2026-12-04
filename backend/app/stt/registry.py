@@ -25,6 +25,13 @@ def build_provider(settings: Settings, name: str | None = None, vocab_prompt: st
         fb = build_provider(settings, "groq", vocab_prompt) if settings.groq_api_key else None
         return GeminiSTT(settings.gemini_api_key, model=settings.stt_model or os.environ.get("GEMINI_STT_MODEL", "gemini-3.8-flash"),
                          vocab=vocab_prompt, fallback=fb, chunk_seconds=int(os.environ.get("GEMINI_STT_CHUNK", "45")))
+    if name in {"gapgpt_audio", "chat_audio"}:  # مدل صوتی (Gemini) پشت API سازگار با OpenAI مثل گپ‌جی‌پی‌تی؛ Groq برای تکه‌ی ناموفق جایگزین است
+        import os
+        from app.stt.providers.chat_audio_provider import ChatAudioSTT
+        fb = build_provider(settings, "groq", vocab_prompt) if settings.groq_api_key else None
+        return ChatAudioSTT(settings.deepseek_api_key, settings.llm_base_url,
+                            model=os.environ.get("CHAT_STT_MODEL", "gemini-3.8-flash"), vocab=vocab_prompt,
+                            fallback=fb, chunk_seconds=int(os.environ.get("CHAT_STT_CHUNK", "45")))
     if name in {"faster_whisper", "faster-whisper"}:
         from app.stt.providers.faster_whisper_provider import FasterWhisperSTT
         return FasterWhisperSTT(initial_prompt=vocab_prompt)

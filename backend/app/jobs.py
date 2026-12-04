@@ -106,7 +106,7 @@ class Pipeline:
                         s.speaker = k
             self.db.save_transcript(aid, tr.provider, tr.to_json(), {"speech_ratio": info.speech_ratio, "rms": info.rms,
                                                                      **({"gate": {k: v for k, v in gate.items() if k != "kinds"}} if gate else {})})
-            self.db.log_usage(aid, "stt", tr.provider, secs=info.duration, cost=0.0 if self.settings.stt_provider == "groq" else info.duration / 3600 * 0.10 if self.settings.stt_provider == "grok" else info.duration / 60 * COST["stt_per_min"])
+            self.db.log_usage(aid, "stt", tr.provider, secs=info.duration, cost=0.0 if self.settings.stt_provider == "groq" else info.duration / 3600 * 0.10 if self.settings.stt_provider == "grok" else info.duration / 60 * float(os.environ.get("STT_PRICE_PER_MIN", COST["stt_per_min"])))
             if gate and not gate["has_conversation"]:
                 log.info("analysis %s skipped by IVR gate: words=%s ivr_ratio=%s", aid, gate["human_words"], gate["ivr_ratio"])
                 self._close_no_conversation(aid, gate["reason"])
