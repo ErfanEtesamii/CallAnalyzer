@@ -65,6 +65,23 @@ const toneOf = (s) => (s >= 8.5 ? 'a' : s >= 7 ? 'b' : s >= 5.5 ? 'c' : s >= 4 ?
 const mmss = (s) => { const t = Math.max(0, Math.floor(s)); return fa.format(Math.floor(t / 60)).padStart(1, '۰') + ':' + String(t % 60).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]).padStart(2, '۰'); };
 const toSec = (t) => String(t || '0').split(':').map(Number).reduce((a, n) => a * 60 + (n || 0), 0);
 const dateFa = (iso) => { try { return new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)); } catch { return iso || ''; } };
+/** مدل گاهی به‌جای رشته، شیء می‌دهد ({criterion, action, example, ...}); همیشه به {head, lines} خوانا تبدیل می‌شود. */
+const HEAD_KEYS = ['title', 'criterion', 'criterion_name', 'area', 'name', 'topic', 'issue', 'focus', 'heading', 'عنوان'];
+const EX_KEYS = /example|phrase|sample|better|script|نمونه/i;
+function parts(x) {
+  if (x == null) return { head: '', lines: [] };
+  if (typeof x !== 'object') return { head: '', lines: [String(x)] };
+  if (Array.isArray(x)) return { head: '', lines: x.map((y) => parts(y).lines.join(' ')).filter(Boolean) };
+  let head = ''; const lines = [];
+  for (const [k, v] of Object.entries(x)) {
+    if (v == null || v === '' || typeof v === 'boolean' || /^(id|priority|rank|score|criterion_id)$/i.test(k)) continue;
+    const t = typeof v === 'object' ? parts(v).lines.join('، ') : String(v);
+    if (!t) continue;
+    if (!head && HEAD_KEYS.includes(k)) head = t; else lines.push((EX_KEYS.test(k) ? 'نمونه: «' + t + '»' : t));
+  }
+  return { head, lines };
+}
+const txt = (x) => { const p = parts(x); return [p.head, ...p.lines].filter(Boolean).join(' — '); };
 const leadLabel = (k) => LEAD[k.replace(/\(.*?\)/g, '').trim()] || k;
 let histSeed = '', tab = 'analysis', timer = null, SELLERS = {}, viewKind = 'empty'; // viewKind: empty | live | report (برای دنبال‌کردن خودکار کار تازه)
 const sellerName = (a) => a.seller_name || SELLERS[a.seller_ext] || (a.seller_ext ? 'داخلی ' + a.seller_ext : '—');
@@ -177,7 +194,7 @@ function renderAnalysis(a, audio) {
     if (a.has_audio) { const rb = el('button', 'btn sm primary', 'پردازش مجدد'); rb.onclick = () => api(`/api/v1/analyses/${a.id}/reprocess`, { method: 'POST' }).then((x) => { toast(x.error || 'پردازش مجدد شروع شد'); if (!x.error) load(a.unique_id); }); qb.append(rb); }
     v.append(qb);
   }
-  (r.warnings || []).forEach((w) => { const al = el('div', 'alert'); al.append(icon('alert'), el('span', null, w)); v.append(al); });
+  (r.warnings || []).forEach((w) => { const al = el('div', 'alert'); al.append(icon('alert'), el('span', null, txt(w))); v.append(al); });
 
   const cs = r.customer_status || {};
   const tiles = el('div', 'tiles');
@@ -192,10 +209,10 @@ function renderAnalysis(a, audio) {
   const nb = r.next_best_action || {};
   if (nb.recommendation) {
     const n = el('section', 'next'); const t = el('div', 't'); const ic = el('div', 'ic'); ic.append(icon('bolt'));
-    const tx = el('div'); tx.append(el('div', 'main', nb.recommendation)); if (nb.suggested_followup) tx.append(el('div', 'when', nb.suggested_followup)); t.append(ic, tx); n.append(t);
-    if ((nb.talking_points || []).length) { const ul = el('ul'); nb.talking_points.forEach((p) => { const li = el('li'); li.append(icon('check'), el('span', null, p)); ul.append(li); }); n.append(ul); }
+    const tx = el('div'); tx.append(el('div', 'main', txt(nb.recommendation))); if (nb.suggested_followup) tx.append(el('div', 'when', txt(nb.suggested_followup))); t.append(ic, tx); n.append(t);
+    if ((nb.talking_points || []).length) { const ul = el('ul'); nb.talking_points.forEach((p) => { const li = el('li'); li.append(icon('check'), el('span', null, txt(p))); ul.append(li); }); n.append(ul); }
     const b = el('button', 'btn sm', null); b.append(icon('copy'), document.createTextNode('کپی برای CRM')); b.style.justifySelf = 'start';
-    b.onclick = () => copy([nb.recommendation, nb.suggested_followup, ...(nb.talking_points || []).map((x) => '- ' + x)].filter(Boolean).join('\n'), 'برای CRM کپی شد'); n.append(b);
+    b.onclick = () => copy([txt(nb.recommendation), txt(nb.suggested_followup), ...(nb.talking_points || []).map((x) => '- ' + txt(x))].filter(Boolean).join('\n'), 'برای CRM کپی شد'); n.append(b);
     v.append(secHead('bolt', 'قدم بعدی'), n);
   }
 
@@ -235,7 +252,7 @@ function renderAnalysis(a, audio) {
   const sp = r.seller_performance || {};
   if ((sp.strengths || []).length || (sp.weaknesses || []).length) {
     const two = el('div', 'two');
-    const col = (title, items, cls, ic) => { const c = el('div'); c.append(el('div', 'sub-h', title)); const ul = el('ul', 'pts ' + cls); items.forEach((t) => { const li = el('li'); li.append(icon(ic), el('span', null, t)); ul.append(li); }); c.append(ul); return c; };
+    const col = (title, items, cls, ic) => { const c = el('div'); c.append(el('div', 'sub-h', title)); const ul = el('ul', 'pts ' + cls); items.forEach((t) => { const li = el('li'); li.append(icon(ic), el('span', null, txt(t))); ul.append(li); }); c.append(ul); return c; };
     if ((sp.strengths || []).length) two.append(col('نقاط قوت', sp.strengths, 'good', 'check'));
     if ((sp.weaknesses || []).length) two.append(col('نقاط قابل بهبود', sp.weaknesses, 'bad', 'flag'));
     v.append(secHead('user', 'عملکرد فروشنده'), two);
@@ -248,8 +265,8 @@ function renderAnalysis(a, audio) {
   /* کوچینگ */
   const co = r.coaching || {};
   if ((co.top_3_improvements || []).length) {
-    const ol = el('ol', 'coach panel'); co.top_3_improvements.forEach((t) => ol.append(el('li', null, t)));
-    const cb = el('button', 'link', 'کپی برای ارسال به فروشنده'); cb.onclick = () => copy(co.top_3_improvements.map((t, i) => `${fa.format(i + 1)}. ${t}`).join('\n'), 'نکات کوچینگ کپی شد');
+    const ol = el('ol', 'coach panel'); co.top_3_improvements.forEach((t) => { const p = parts(t), li = el('li'), bx = el('div', 'cb'); if (p.head) bx.append(el('b', null, p.head)); p.lines.forEach((l) => bx.append(el('p', null, l))); li.append(bx); ol.append(li); });
+    const cb = el('button', 'link', 'کپی برای ارسال به فروشنده'); cb.onclick = () => copy(co.top_3_improvements.map((t, i) => `${fa.format(i + 1)}. ${txt(t)}`).join('\n'), 'نکات کوچینگ کپی شد');
     v.append(secHead('flag', 'سه پیشنهاد اولویت‌دار', cb), ol);
   }
 
@@ -332,7 +349,7 @@ function renderAnalysis(a, audio) {
     mkBtn('refresh', 'تحلیل مجدد', () => api(`/api/v1/analyses/${a.id}/reanalyze`, { method: 'POST' }).then(() => { toast('تحلیل مجدد شروع شد'); load(a.unique_id); })),
     ...(a.has_audio ? [mkBtn('bolt', 'پردازش مجدد از صدا', () => api(`/api/v1/analyses/${a.id}/reprocess`, { method: 'POST' }).then((x) => { toast(x.error || 'پردازش مجدد شروع شد'); if (!x.error) load(a.unique_id); }))] : []),
     mkBtn('swap', 'جابه‌جایی نقش‌ها', () => { const other = (a.transcript.segments.find((s) => s.speaker && s.speaker !== seller) || {}).speaker; api(`/api/v1/analyses/${a.id}/reanalyze`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seller_speaker: other }) }).then(() => { toast('با نقش‌های جابه‌جاشده تحلیل می‌شود'); load(a.unique_id); }); }),
-    mkBtn('copy', 'کپی خلاصه', () => copy([`امتیاز ${fa.format(Math.round((r.overall || {}).score ?? 0))} از ۱۰۰ (${(r.overall || {}).grade || '-'})`, (r.overall || {}).headline || r.summary || '', '', ...((r.coaching || {}).top_3_improvements || []).map((t, i) => `${fa.format(i + 1)}. ${t}`)].join('\n').trim(), 'خلاصه کپی شد')),
+    mkBtn('copy', 'کپی خلاصه', () => copy([`امتیاز ${fa.format(Math.round((r.overall || {}).score ?? 0))} از ۱۰۰ (${(r.overall || {}).grade || '-'})`, (r.overall || {}).headline || r.summary || '', '', ...((r.coaching || {}).top_3_improvements || []).map((t, i) => `${fa.format(i + 1)}. ${txt(t)}`)].join('\n').trim(), 'خلاصه کپی شد')),
     mkBtn('download', 'دریافت JSON', () => { const u = URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' })); const l = el('a'); l.href = u; l.download = `analysis-${a.id}.json`; l.click(); URL.revokeObjectURL(u); }));
   v.append(secHead('settings', 'ابزارها'), act, el('p', 'fine', 'این ارزیابی را هوش مصنوعی انجام داده است. آن را کمک‌ابزاری برای کوچینگ ببینید، نه مبنای تنها برای تصمیم‌های منابع انسانی. مدیر می‌تواند هر امتیاز را بازبینی کند.'));
 }
