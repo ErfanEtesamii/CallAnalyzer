@@ -402,3 +402,99 @@ nav.tabs button{font-size:11px}
 .lv-who span{font-weight:600;color:var(--hero-text)}
 
 .conn.warn i{background:var(--accent-500)}.conn.warn{color:var(--accent-700);background:var(--accent-50)}.conn.bad{color:var(--danger)}
+
+/* ================= نسخه‌ی ۴: بازطراحی ظاهر ================= */
+:root{--card:color-mix(in srgb,var(--surface) 92%,var(--brand-50));--ring:color-mix(in srgb,var(--ink) 8%,transparent);--shadow-3:0 22px 44px -18px rgba(16,29,56,.35)}
+body{font-size:14.5px}
+main{gap:var(--s-3);padding-top:var(--s-3)}
+
+/* هدر شناور */
+header.top{height:60px;margin:8px 10px 0;border:1px solid var(--border);border-radius:var(--r-xl);top:8px;background:color-mix(in srgb,var(--surface) 82%,transparent);box-shadow:0 8px 24px -14px rgba(16,29,56,.3)}
+.logo{width:36px;height:36px;border-radius:12px;background:linear-gradient(135deg,var(--ink-2),var(--ink));box-shadow:0 0 0 2px rgba(232,190,98,.55),0 6px 14px -4px rgba(16,29,56,.5)}
+.logo svg{color:var(--gs-c)}
+header.top h1{font-size:16px;font-weight:800}
+.ib{width:38px;height:38px;border-radius:12px}
+
+/* نوار پایین شناور */
+nav.tabs{inset-inline:10px;bottom:10px;border:1px solid var(--border);border-radius:24px;padding:6px 6px;background:color-mix(in srgb,var(--surface) 90%,transparent);box-shadow:0 14px 34px -12px rgba(16,29,56,.4)}
+nav.tabs button[aria-selected=true] .pill{background:linear-gradient(135deg,var(--brand-500),var(--brand-600));color:#fff;box-shadow:0 6px 14px -6px var(--brand-600)}
+nav.tabs button[aria-selected=true]{color:var(--brand-700)}
+main{padding-bottom:110px}
+.toast,.lv-jump{bottom:96px}.player,.selbar{bottom:84px}
+
+/* کارت اصلی */
+.hero{border-radius:28px;border:1px solid rgba(232,190,98,.28);box-shadow:var(--shadow-3),inset 0 1px 0 rgba(255,255,255,.08)}
+.hero::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.07) 50%,transparent 60%);background-size:250% 100%;animation:sheen 6s ease-in-out infinite}
+@keyframes sheen{0%{background-position:150% 0}60%,100%{background-position:-100% 0}}
+.score b{font-size:76px}
+.stamp{width:92px;height:92px}
+.meta span{background:rgba(255,255,255,.08);border:1px solid var(--hero-line)}
+.strip .track{height:30px;border-radius:10px}
+
+/* کاشی‌ها: کارت‌های جدا */
+.tiles{background:transparent;border:0;gap:8px;box-shadow:none;overflow:visible}
+.tile{background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);padding:14px 12px;box-shadow:var(--shadow-1);position:relative;overflow:hidden}
+.tile+.tile{border-inline-start:1px solid var(--border)}
+.tile::before{content:"";position:absolute;inset-inline:0;top:0;height:3px;background:linear-gradient(90deg,var(--brand-500),var(--accent-400))}
+.tile b{font-size:16px}
+.heat i{height:6px}.heat i.on{background:linear-gradient(90deg,var(--accent-400),var(--accent-500))}
+
+/* عنوان بخش‌ها */
+.sec-h{border:0;padding:0;margin-top:var(--s-5);font-size:16px}
+.sec-h svg{width:30px;height:30px;padding:6px;border-radius:10px;background:var(--brand-50);color:var(--brand-600);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand-500) 22%,transparent)}
+.sec-h::after{content:"";order:2;flex:0 0 0}
+.link{border-radius:var(--r-pill);padding:4px 12px;background:var(--brand-50);font-size:12.5px}
+.link:hover{text-decoration:none;background:var(--brand-100)}
+
+/* پنل‌ها */
+.panel,.list{background:var(--card);border-radius:20px;border-color:var(--border);box-shadow:var(--shadow-1)}
+.crit{position:relative}
+.crit::before{content:"";position:absolute;inset-block:10px;inset-inline-start:0;width:4px;border-radius:0 4px 4px 0;background:var(--border)}
+.crit:has(.t-a)::before{background:var(--g-a)}.crit:has(.t-b)::before{background:var(--g-b)}.crit:has(.t-c)::before{background:var(--g-c)}.crit:has(.t-d)::before{background:var(--g-d)}.crit:has(.t-f)::before{background:var(--g-f)}
+.crit .sc{box-shadow:0 4px 10px -4px currentColor}
+.crit .meter{height:7px}
+.crit.open{background:color-mix(in srgb,var(--brand-50) 40%,transparent)}
+.q,.tip,.better{border-radius:14px}
+.better{border:1px solid color-mix(in srgb,var(--brand-500) 25%,transparent)}
+
+/* دکمه‌ها */
+.btn{border-radius:14px;box-shadow:var(--shadow-1)}
+.btn.primary{background:linear-gradient(135deg,var(--brand-500),var(--brand-700));border-color:transparent;box-shadow:0 8px 18px -8px var(--brand-600)}
+.btn.primary:hover{filter:brightness(1.06)}
+.seg-ctl{border-radius:16px;background:color-mix(in srgb,var(--surface-2) 80%,transparent)}
+.seg-ctl button{border-radius:13px}
+.hl button{border-radius:14px;background:var(--card)}
+
+/* قدم بعدی */
+.next{border-radius:22px;border:1px solid color-mix(in srgb,var(--accent-400) 45%,transparent);box-shadow:0 14px 30px -18px var(--accent-500)}
+.next .ic{background:linear-gradient(135deg,var(--accent-400),var(--accent-500));box-shadow:0 6px 14px -4px var(--accent-500)}
+
+/* کوچینگ */
+.coach li::before{background:linear-gradient(135deg,var(--ink-2),var(--ink));box-shadow:0 0 0 3px rgba(232,190,98,.35)}
+
+/* حباب‌ها */
+.b{border-radius:20px}
+.b.s{box-shadow:0 8px 18px -10px var(--brand-600)}
+.msg.s .bub{box-shadow:0 10px 20px -12px var(--brand-600)}
+
+/* ردیف‌ها (تاریخچه/توجه/صف) */
+.item{padding:14px var(--s-4)}
+.mini{width:44px;height:44px;font-size:20px}
+.num{font-family:var(--font-serif);font-size:21px}
+.chip{border-radius:var(--r-pill);font-weight:600}
+.field{border-radius:16px;background:var(--card)}
+select.sel{border-radius:16px;background:var(--card)}
+.fchip{border-radius:14px}
+
+/* حالت خالی */
+.empty .art{width:96px;height:96px;border-radius:30px;background:linear-gradient(135deg,var(--brand-50),var(--accent-50));box-shadow:0 14px 28px -16px var(--brand-600),inset 0 0 0 1px var(--border)}
+.empty .art svg{width:42px;height:42px}
+.empty h3{font-size:17px}
+
+/* اسکرول‌بار و جزئیات */
+::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:8px}
+.hw-av{width:50px;height:50px;font-size:23px}
+.qbar{border-radius:16px;border:1px solid color-mix(in srgb,currentColor 22%,transparent)}
+header.top h1{white-space:nowrap;flex:1 1 auto;min-width:0}
+.conn{max-width:132px;font-size:11.5px;padding-inline:8px}.conn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header.top{gap:4px;padding-inline:12px}
