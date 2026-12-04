@@ -14,7 +14,7 @@ def _mk(db, uid, ext, score, *, fu="فردا ساعت ۱۶", objs=None, weak=2):
     res = {"overall": {"score": score, "grade": "C"}, "customer_status": {"stage": "warm_followup", "objections": objs or []},
            "next_best_action": {"recommendation": "ارسال کاتالوگ", "suggested_followup": fu},
            "criteria": [{"id": "a", "name": "کشف نیاز", "applicable": True, "score": 4 if weak else 9}, {"id": "b", "name": "کلوزینگ", "applicable": True, "score": 8}],
-           "coaching": {"top_3_improvements": [{"criterion": "needs_discovery", "action": "سؤال بیشتر بپرسید"}, "نکته‌ی ساده"]}}
+           "coaching": {"top_3_improvements": [{"criterion": "a", "action": "سؤال بیشتر بپرسید"}, "نکته‌ی ساده"]}}
     db.save_result(aid, res, "p", None)
     return aid
 
@@ -43,6 +43,7 @@ def test_weekly_and_docx_font(tmp_path):
     s14 = next(s for s in rep["sellers"] if s["ext"] == "14")
     assert rep["calls"] == 4 and s14["calls"] == 3 and s14["avg"] == 60.0
     assert s14["weakest"][0][0] == "کشف نیاز" and s14["repeated_weak"][0] == ("کشف نیاز", 3)
+    assert s14["coaching"][0]["t"] == "کشف نیاز" and "needs_discovery" not in s14["coaching"][0]["d"]
     data = build_docx(rep)
     import docx
     d = docx.Document(io.BytesIO(data))

@@ -687,3 +687,30 @@ html,body{overflow-x:hidden}
 .ec-ic{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:12px;background:#fdecea;color:#b83a35;flex:none}
 .ec-ic svg{width:17px;height:17px}
 .ec-h{color:var(--ink-2,#556)}
+
+/* ===== v5.1: جلا ===== */
+.chip.pl{display:inline-flex;align-items:center;gap:0;padding:0;border-radius:999px;overflow:hidden;border:1px solid transparent;font-weight:600;font-size:12px;line-height:1.5}
+.chip.pl .pl-n{padding:4px 11px}
+.chip.pl .pl-v{padding:4px 9px;font-variant-numeric:tabular-nums;font-weight:800;background:rgba(0,0,0,.07)}
+.chip.pl.warm{background:#fdf1dc;color:#8a5a0f;border-color:#f3dba9}
+.chip.pl.brand{background:#e3f4f1;color:#0a6f63;border-color:#bfe5df}
+.wk-card{position:relative;overflow:hidden;gap:8px;padding:14px}
+.wk-card::before{content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,var(--brand-500,#14919b),var(--brand-700,#0a6f63))}
+.wk-sc b{font-size:30px;color:var(--brand-700,#0a6f63)}
+.wk-sc .trend{font-weight:800;border-radius:999px;padding:1px 8px;background:var(--surface-2,#eef1f4)}
+.wk-sc .trend.up{background:#e3f5ec}.wk-sc .trend.down{background:#fdecea}
+.wk-k{display:flex;align-items:center;gap:6px;font-weight:700;letter-spacing:0}
+.wk-k::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--brand-500,#14919b)}
+.wk-k.bad::before{background:#cc3e39}
+.wk-co{display:grid;gap:8px;padding:0}
+.co-i{display:flex;gap:10px;align-items:flex-start;background:var(--surface-2,#f4f6f8);border-radius:12px;padding:9px 11px}
+.co-n{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:8px;background:var(--brand-600,#0f8a80);color:#fff;font-size:12px;font-weight:800}
+.co-x{display:grid;gap:2px;font-size:12.5px;line-height:1.85;min-width:0}.co-x b{font-size:13px;color:var(--brand-700,#0a6f63)}
+.co-x span{color:var(--ink-2,#445);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.tiles .tile{transition:transform .2s}.tiles .tile:hover{transform:translateY(-2px)}
+.fcard,.wk-card{animation:rise .35s ease both}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.fcard.errc{background:linear-gradient(135deg,#fff7f6,var(--surface) 60%)}
+.fcard .btn.primary,.weekly .btn.primary{box-shadow:0 4px 12px -4px rgba(10,111,99,.5)}
+.chip.warm{background:linear-gradient(135deg,#fdf1dc,#fbe6bd);color:#8a5a0f;border:1px solid #f3dba9;border-radius:999px;padding:3px 10px;font-weight:700}
+@media (prefers-reduced-motion:reduce){.fcard,.wk-card{animation:none}}

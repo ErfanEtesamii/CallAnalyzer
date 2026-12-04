@@ -562,11 +562,11 @@ async function weeklyCard(v) {
       const c = el('div', 'wk-card'); const h = el('div', 'wk-h'); const av = el('span', 'fc-av', (s.name.replace(/^(داخلی|خانم|آقای)\s*/, '')[0] || '؟')); const nm = el('div', 'fc-nm'); nm.append(el('b', null, s.name), el('span', 'sb', fa.format(s.calls) + ' تماس'));
       const sc = el('div', 'wk-sc'); sc.append(el('b', null, s.avg == null ? '—' : fa.format(Math.round(s.avg))), el('small', 'trend ' + (s.delta > 0 ? 'up' : s.delta < 0 ? 'down' : ''), s.delta == null ? '' : (s.delta > 0 ? '▲ ' : s.delta < 0 ? '▼ ' : '') + fa1.format(Math.abs(s.delta))));
       h.append(av, nm, sc); c.append(h);
-      const pill = (arr, cls) => { const w = el('div', 'wk-pills'); arr.forEach(([n, x]) => w.append(el('span', 'chip ' + cls, n + ' · ' + fa1.format(x)))); return w; };
+      const pill = (arr, cls) => { const w = el('div', 'wk-pills'); arr.forEach(([n, x]) => { const ch = el('span', 'chip pl ' + cls); ch.append(el('span', 'pl-n', n), el('span', 'pl-v', fa1.format(x))); w.append(ch); }); return w; };
       if (s.repeated_weak.length) { c.append(el('small', 'wk-k bad', 'نقطه‌ضعف تکراری')); c.append(pill(s.repeated_weak.map(([n, k]) => [n, k]), 'warm')); }
       if (s.weakest.length) { c.append(el('small', 'wk-k', 'ضعیف‌ترین معیارها')); c.append(pill(s.weakest, 'warm')); }
       if (s.strongest.length) { c.append(el('small', 'wk-k', 'قوی‌ترین معیارها')); c.append(pill(s.strongest, 'brand')); }
-      if (s.coaching.length) { const ol = el('ol', 'wk-co'); s.coaching.forEach((t) => ol.append(el('li', null, t))); c.append(el('small', 'wk-k', 'پیشنهاد کوچینگ'), ol); }
+      if (s.coaching.length) { const ol = el('div', 'wk-co'); s.coaching.forEach((t, i) => { const q = el('div', 'co-i'); q.append(el('span', 'co-n', fa.format(i + 1))); const x = el('div', 'co-x'); if (t.t) x.append(el('b', null, t.t)); x.append(el('span', null, t.d)); q.append(x); ol.append(q); }); c.append(el('small', 'wk-k', 'پیشنهاد کوچینگ'), ol); }
       box.append(c);
     });
   };

@@ -83,8 +83,14 @@ def weekly(db, days: int = 7) -> dict:
                     names[c["id"]] = c.get("name") or c["id"]; crit_scores[c["id"]].append(c["score"])
                     if c["score"] <= 6: weak[c["id"]] += 1
             for t in ((r["result"].get("coaching") or {}).get("top_3_improvements") or [])[:3]:
-                t = flat(t)
-                if t: coaching[t] += 1
+                if isinstance(t, dict):
+                    ttl = names.get(t.get("criterion") or t.get("criterion_id") or "") or ""
+                    body = flat({k: v for k, v in t.items() if k not in {"criterion", "criterion_id"}})
+                else:
+                    ttl, body = "", flat(t)
+                if body:
+                    body = body if len(body) <= 170 else body[:167].rsplit(" ", 1)[0] + "…"
+                    coaching[(ttl, body)] += 1
         ca = sorted(((names[k], round(mean(v), 1)) for k, v in crit_scores.items()), key=lambda x: x[1])
         a, pa = avg(rows), avg(pby.get(ext, []))
         scored = [r for r in rows if r["overall_score"] is not None]
@@ -95,7 +101,7 @@ def weekly(db, days: int = 7) -> dict:
             "worst": min(scored, key=lambda r: r["overall_score"])["overall_score"] if scored else None,
             "weakest": ca[:3], "strongest": ca[-2:][::-1] if len(ca) > 3 else [],
             "repeated_weak": [(names[k], n) for k, n in weak.most_common(3) if n >= 2],
-            "coaching": [t for t, _ in coaching.most_common(3)],
+            "coaching": [{"t": t, "d": d} for (t, d), _ in coaching.most_common(3)],
         })
     sellers.sort(key=lambda s: -(s["avg"] or 0))
     return {"days": days, "calls": len(cur), "avg": avg(cur), "prev_avg": avg(prev), "sellers": sellers,
@@ -171,6 +177,6 @@ def build_docx(rep: dict) -> bytes:
             if s["repeated_weak"]:
                 _para(d, "نقطه‌ضعف تکراری: " + "؛ ".join(f"{n} ({_fa(c)} تماس)" for n, c in s["repeated_weak"]), 12, color="B83A35")
             for i, t_ in enumerate(s["coaching"], 1):
-                _para(d, f"{_fa(i)}. {t_}", 12)
+                _para(d, f"{_fa(i)}. " + (t_["t"] + ": " if t_["t"] else "") + t_["d"], 12)
     buf = io.BytesIO(); d.save(buf)
     return buf.getvalue()
