@@ -616,11 +616,14 @@ async function renderAttention() {
   const open = (a) => { chrome.storage.local.set({ focusUid: a.unique_id }); setTab('analysis'); };
   const who = (a) => sellerName({ seller_name: a.seller_name, seller_ext: a.seller_ext });
   const total = low.length + fails.length + F.length + O.length;
-  const hd = el('div', 'tiles four'); [['پیگیری باز', F.length, 'bell'], ['اعتراض بی‌پاسخ', O.length, 'flag'], ['امتیاز پایین', low.length, 'trend'], ['ناموفق', fails.length, 'alert']].forEach(([k, x, ic]) => { const t = el('div', 'tile' + (x ? ' has' : '')); const i = el('span', 'ti'); i.append(icon(ic)); t.append(i, el('b', 'big', fa.format(x)), el('small', null, k)); hd.append(t); }); v.append(hd);
+  const hero = el('section', 'att-hero' + (total ? '' : ' calm')); const hi = el('span', 'ah-ic'); hi.append(icon(total ? 'bell' : 'check'));
+  const ht = el('div', 'ah-tx'); ht.append(el('small', null, 'مرکز توجه'), el('b', null, total ? fa.format(total) + ' مورد نیازمند اقدام' : 'همه‌چیز مرتب است'), el('span', null, total ? 'ابتدا پیگیری‌های دیرکرددار را انجام دهید.' : 'موردی برای پیگیری نیست.'));
+  hero.append(hi, ht);
+  const hd = el('div', 'att-tiles'); [['پیگیری باز', F.length, 'bell', 'amber'], ['اعتراض بی‌پاسخ', O.length, 'flag', 'rose'], ['امتیاز پایین', low.length, 'trend', 'violet'], ['ناموفق', fails.length, 'alert', 'red']].forEach(([k, x, ic, tone]) => { const t = el('div', 'att-tile ' + tone + (x ? ' has' : '')); const i = el('span', 'ti'); i.append(icon(ic)); t.append(i, el('b', null, fa.format(x)), el('small', null, k)); hd.append(t); }); v.append(hero, hd);
   if (!total) { v.append(empty('check', 'همه‌چیز مرتب است', 'پیگیری باز، اعتراض بی‌پاسخ، تماس ضعیف یا پردازش ناموفقی وجود ندارد.')); return; }
   const card = (a, kind, lines, onDone) => {
     const c = el('div', 'fcard ' + (a.age_days >= 2 ? 'late' : '')); const top = el('div', 'fc-h');
-    const av = el('span', 'fc-av', (who(a).replace(/^(داخلی|خانم|آقای)\s*/, '')[0] || '؟')); const nm = el('div', 'fc-nm'); nm.append(el('b', null, who(a)), (() => { const s2 = el('span', 'sb'); s2.append(el('span', 'ltr', a.dst_masked || ''), document.createTextNode(' · ' + agoFa(a.age_days))); return s2; })());
+    const av = el('span', 'fc-av', (who(a).replace(/^(داخلی|خانم|آقای)\s*/, '')[0] || '؟')); const nm = el('div', 'fc-nm'); nm.append(el('b', null, who(a)), (() => { const m = el('div', 'ec-meta'); m.append(el('span', 'mc ltr', a.dst_masked || ''), el('span', 'mc' + (a.age_days >= 2 ? ' late' : ''), agoFa(a.age_days))); return m; })());
     top.append(av, nm); if (a.age_days >= 2) top.append(el('span', 'chip warm', 'دیرکرد')); c.append(top);
     lines.forEach(([cls, t]) => { if (t) c.append(el('p', 'fc-l ' + cls, t)); });
     const row = el('div', 'btns'); const o = el('button', 'btn sm'); o.append(icon('eye'), document.createTextNode('باز کردن تماس')); o.onclick = () => open(a);
@@ -687,7 +690,7 @@ function drawWallet(d) {
   const box = $('#wallet'); lastCredit = d;
   const w = d && d.wallet, rem = w ? w.balance_usd : d && d.estimated_remaining;
   if (!d || (rem == null && !d.blocked)) { box.hidden = true; return; }
-  const unl = !!(w && w.limit_usd >= 1e6); // کلید بدون سقف: عدد موجودی بی‌معناست
+  const unl = !!(w && w.limit_usd >= 1e6); // (اگر بک‌اند از شارژ ثبت‌شده حساب کرده باشد، limit_usd همان شارژ است و unl نادرست می‌ماند) // کلید بدون سقف: عدد موجودی بی‌معناست
   const tone = d.blocked ? 'bad' : !unl && rem < 0.5 ? 'warn' : 'ok';
   box.hidden = false; box.className = 'wallet ' + tone + (walletOpen ? ' open' : '');
   const money2 = (x) => '$' + fa.format(Math.round(x * 100) / 100);
@@ -704,7 +707,7 @@ function drawWallet(d) {
     const used = Math.min(100, Math.max(0, w.used_usd / w.limit_usd * 100));
     const bar = el('div', 'wl-bar'), fill = el('i'); fill.style.width = used + '%'; bar.append(fill);
     const cap = el('div', 'wl-cap'); const l = el('span'); l.append(document.createTextNode(fa.format(Math.round(used)) + '٪ مصرف‌شده'));
-    const r2 = el('span'); r2.append(document.createTextNode('سقف '), ltr(money2(w.limit_usd))); cap.append(l, r2); body.append(bar, cap);
+    const r2 = el('span'); r2.append(document.createTextNode(w.derived ? 'شارژ ' : 'سقف '), ltr(money2(w.limit_usd))); cap.append(l, r2); body.append(bar, cap);
   }
   const grid = el('div', 'wl-grid');
   const stat = (ic, k, v, cls) => { const c = el('div', 'wl-st ' + (cls || '')); const i = el('span', 'si'); i.append(icon(ic)); const t = el('span', 'st'); t.append(el('small', null, k), ltr(v)); c.append(i, t); grid.append(c); };
@@ -714,7 +717,7 @@ function drawWallet(d) {
   if (rc) stat('trend', 'هر تماس', money(rc.avg));
   if (rem != null && !d.blocked && !unl) stat('phone', 'حدود تماس باقی‌مانده', '≈ ' + fa.format(Math.floor(rem / per)), 'hl');
   body.append(grid);
-  const note = el('div', 'wl-note'); note.append(icon(d.blocked ? 'alert' : unl ? 'wallet' : 'bulb'), el('span', null, unl ? 'این کلید سقف ندارد و هزینه‌ها از کیف پول حساب کسر می‌شود؛ موجودی کیف پول از اینجا دیده نمی‌شود.' : d.blocked ? 'اعتبار تمام شده است. حساب را شارژ کنید، سپس روی تحلیل‌های ناموفق «تحلیل مجدد» بزنید.' : (rc ? 'هزینه‌ی هر تماس از افت واقعی موجودی (میانگین ' + fa.format(rc.n) + ' تماس) حساب شده است.' : 'هنوز هزینه‌ی واقعی اندازه‌گیری نشده؛ تعداد تماس با فرض یک سنت حساب شده است. بعد از چند تحلیل، عدد واقعی می‌آید.'))); body.append(note);
+  const note = el('div', 'wl-note'); note.append(icon(d.blocked ? 'alert' : unl ? 'wallet' : 'bulb'), el('span', null, unl ? 'این کلید سقف جدا ندارد و هزینه‌ها از کیف پول کسر می‌شود؛ موجودی دقیق کیف پول از اینجا دیده نمی‌شود. برای نمایش «شارژ منهای مصرف»، مبلغ شارژ را در تنظیمات سرور (CREDIT_TOPUP_USD) بنویسید.' : d.blocked ? 'اعتبار تمام شده است. حساب را شارژ کنید، سپس روی تحلیل‌های ناموفق «تحلیل مجدد» بزنید.' : (rc ? 'هزینه‌ی هر تماس از افت واقعی موجودی (میانگین ' + fa.format(rc.n) + ' تماس) حساب شده است.' : 'هنوز هزینه‌ی واقعی اندازه‌گیری نشده؛ تعداد تماس با فرض یک سنت حساب شده است. بعد از چند تحلیل، عدد واقعی می‌آید.'))); body.append(note);
   head.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); head.click(); } };
   head.onclick = () => { walletOpen = !walletOpen; box.classList.toggle('open', walletOpen); head.setAttribute('aria-expanded', String(walletOpen)); head.querySelector('.wl-more').textContent = walletOpen ? 'بستن جزئیات' : 'جزئیات'; chrome.storage.local.set({ walletOpen }); };
   box.replaceChildren(head, body);
