@@ -33,12 +33,8 @@ const patchJob = (uid, patch) => mutateJobs((jobs) => {
   return { jobs, result: jobs[uid] };
 });
 let creditFlag = null; // null | 'low' | 'empty' (از آخرین بررسی اعتبار)
-function updateBadge(jobs) {
-  try {
-    const b = Q.badge(jobs);
-    if (!b.text && creditFlag) { chrome.action.setBadgeText({ text: creditFlag === 'empty' ? '!' : '$' }); chrome.action.setBadgeBackgroundColor({ color: creditFlag === 'empty' ? '#B83A35' : '#BD8A1F' }); chrome.action.setTitle?.({ title: creditFlag === 'empty' ? 'اعتبار سرویس API تمام شده است' : 'اعتبار سرویس API رو به اتمام است' }); return; }
-    chrome.action.setBadgeText({ text: b.text }); chrome.action.setBadgeBackgroundColor({ color: b.color });
-  } catch (_) {}
+function updateBadge() { // نشان روی آیکون افزونه عمداً غیرفعال است
+  try { chrome.action.setBadgeText({ text: '' }); } catch (_) {}
 }
 /* هشدار اعتبار: هر ۵ دقیقه موجودی را می‌خواند؛ زیر ۰٫۵ دلار «$» زرد، تمام‌شده «!» قرمز روی آیکون افزونه (بدون نیاز به مجوز تازه) */
 async function checkCredit() {

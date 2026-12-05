@@ -111,7 +111,7 @@ test('نشست منقضی ← خطای قطعی و بدون تکرار؛ بعد 
   net.panel = 'expired';
   await send({ type: 'ENQUEUE', rows: [row('s1')] }); await settle();
   assert.deepStrictEqual([jobs().s1.state, jobs().s1.errorCode, jobs().s1.attempts], ['error', 'session_expired', 0]);
-  assert.strictEqual(badges.at(-1), '!');
+  assert.strictEqual(badges.at(-1), '');
   net.panel = 'ok';
   await send({ type: 'RETRY', uniqueId: 's1' }); await settle();
   assert.strictEqual(jobs().s1.state, 'done');
