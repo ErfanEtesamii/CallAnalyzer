@@ -65,7 +65,7 @@
   function eligible(c, cdr, minSec) {
     if (!c || !c.downloadUrl) return false;
     if (cdr && cdr.internal) return false;
-    if (cdr && cdr.disposition && cdr.disposition !== 'answered') return false;
+    if (cdr && ['no_answer', 'busy', 'failed'].includes(cdr.disposition)) return false;
     if (talkOf(c, cdr) < minSec) return false;
     const o = otherParty(c);
     return o !== '' && !isShort(o);

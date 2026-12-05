@@ -57,7 +57,7 @@
   function ineligibleReason(row, minSeconds, cdr) {
     if (!row.downloadUrl) return 'فایل ضبط‌شده ندارد';
     if (cdr && cdr.internal) return 'تماس داخلی (بین همکاران)';
-    if (cdr && cdr.disposition && cdr.disposition !== 'answered') return 'پاسخ داده نشده / مشغول / قطع';
+    if (cdr && ['no_answer', 'busy', 'failed'].includes(cdr.disposition)) return 'پاسخ داده نشده / مشغول / قطع';
     const talk = cdr && cdr.talkSec != null ? cdr.talkSec : row.durationSec;
     if (talk < minSeconds) return `کمتر از ${minSeconds} ثانیه (بدون پاسخ/خیلی کوتاه)`;
     return null;
@@ -65,16 +65,16 @@
   // ---------- صفحه‌ی «ریز مکالمات» (CDR) ----------
   /** «2m 17s» / «58s» / «6m 30s» → ثانیه */
   function cdrDurationToSeconds(s) {
-    const t = normalizeDigits(s).trim();
+    const t = normalizeDigits(s).replace(/\s*\(.*\)\s*$/, '').trim(); // «61s (1m 1s)» ← «61s»
     const m = /^(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?\s*(?:(\d+)\s*s)?$/.exec(t);
     if (!m || !t) return null;
     return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0);
   }
   function dispositionOf(text) {
     const t = (text || '').trim();
-    if (/پاسخ داده شده/.test(t)) return 'answered';
-    if (/پاسخ داده نشده/.test(t)) return 'no_answer';
-    if (/مشغول/.test(t)) return 'busy';
+    if (/پاسخ داده شده|^ANSWERED$/i.test(t)) return 'answered';
+    if (/پاسخ داده نشده|^NO\s*ANSWER$/i.test(t)) return 'no_answer';
+    if (/مشغول|^BUSY$/i.test(t)) return 'busy';
     if (/CONGESTION|FAILED/i.test(t)) return 'failed';
     return 'other';
   }
@@ -84,9 +84,9 @@
     const uid = c.find((x) => /^\d{6,}\.\d+$/.test(normalizeDigits(x)));
     if (!uid) return null;
     const channels = c.filter((x) => /^(PJSIP|SIP|IAX2|Local)\//.test(x));
-    const dispIdx = c.findIndex((x) => /پاسخ داده|مشغول|CONGESTION|FAILED/i.test(x));
+    const dispIdx = c.findIndex((x) => /پاسخ داده|مشغول|CONGESTION|FAILED/i.test(x) || /^(ANSWERED|NO\s*ANSWER|BUSY)$/i.test(x));
     const durIdx = c.findIndex((x, i) => i > dispIdx && dispIdx >= 0 && cdrDurationToSeconds(x) !== null && x !== '');
-    const chExt = channels.map((x) => /^PJSIP\/(\d{1,5})-/.exec(x)).find(Boolean);
+    const chExt = channels.map((x) => /^(?:PJSIP|SIP)\/(\d{1,5})-/.exec(x)).find(Boolean);
     const short = (x) => /^\d{1,5}$/.test(normalizeDigits(x));
     const src = c[1] || '', dst = c[3] || '';
     return {
@@ -95,7 +95,7 @@
       disposition: dispIdx >= 0 ? dispositionOf(c[dispIdx]) : 'other',
       talkSec: durIdx >= 0 ? cdrDurationToSeconds(c[durIdx]) : null,
       extension: chExt ? chExt[1] : null,
-      internal: short(src) && short(dst) && !!chExt === true && (channels[1] || '').startsWith('PJSIP/'),
+      internal: short(src) && short(dst) && !!chExt === true && /^(PJSIP|SIP)\//.test(channels[1] || ''),
     };
   }
   /** هر تماس چند پا دارد؛ ردیف بهتر (پاسخ‌داده‌شده با بیشترین مدت) و داخلی فروشنده را ادغام می‌کند. */

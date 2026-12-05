@@ -104,3 +104,11 @@ test('CDR: غیرقابل‌تحلیل بر اساس مدت واقعی و وضع
   // مدت پنل ۲۴ ولی مدت واقعی ۱۴ ثانیه
   assert.match(P.ineligibleReason({ downloadUrl: 'x', durationSec: 24 }, 20, { disposition: 'answered', talkSec: 14 }), /کمتر از 20/);
 });
+
+test('CDR با رابط انگلیسی پنل: ANSWERED و «61s (1m 1s)»', () => {
+  const r = P.parseCdrRow(['2026-11-21 13:37:41', '14', '', '09121083126', 'SIP/14-0000006d', '', 'SIP/982191094051-0000006e', 'ANSWERED', '61s (1m 1s)', '1795255661.802', '', '']);
+  assert.equal(r.disposition, 'answered'); assert.equal(r.talkSec, 61); assert.equal(r.extension, '14'); assert.equal(r.internal, false);
+  const b = P.parseCdrRow(['2026-11-21 13:35:28', '14', '', '09137869843', 'SIP/14-00000069', '', '', 'BUSY', '0s', '1795255525.772', '', '']);
+  assert.equal(b.disposition, 'busy');
+  assert.equal(P.cdrDurationToSeconds('61s (1m 1s)'), 61);
+});

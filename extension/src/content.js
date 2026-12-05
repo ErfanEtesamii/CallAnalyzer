@@ -235,6 +235,26 @@
     }
     return rows;
   }
+  async function fetchCdrPage(params) {
+    const q = new URLSearchParams({ menu: 'cdrreport', ...params });
+    const res = await fetch(location.origin + '/index.php?' + q.toString(), { credentials: 'include' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return new DOMParser().parseFromString(await res.text(), 'text/html');
+  }
+  /** «ریز مکالمات» همان بازه/داخلی: مدت واقعی مکالمه و وضعیت پاسخ‌داده‌شدن (مدت ستون ضبط‌ها شامل زنگ خوردن است) */
+  async function readCdr(base, onPage) {
+    const rows = []; let doc = await fetchCdrPage(base), i = 1; const pages = pagesOf(doc); const seen = new Set();
+    for (;;) {
+      for (const tr of doc.querySelectorAll('tr')) {
+        const tds = [...tr.children].filter((c) => c.tagName === 'TD'); if (tds.length < 8) continue;
+        const r = P.parseCdrRow(tds.map((td) => td.textContent)); if (r) rows.push(r);
+      }
+      onPage(i, pages);
+      const nx = nextParams(doc); if (!nx || i >= 200 || seen.has(nx.start)) break; seen.add(nx.start);
+      await sleep(100); doc = await fetchCdrPage({ ...base, ...nx }); i++;
+    }
+    return rows;
+  }
   async function searchPanel(fromKey, toKey, ext) {
     const base = { date_start: panelDate(fromKey), date_end: panelDate(toKey || fromKey), filter_field: 'src', filter_value: '', filter_value_recordingfile: 'incoming', show: 'Show' };
     const queries = ext && /^\d{1,6}$/.test(ext) ? [{ ...base, filter_field: 'src', filter_value: ext }, { ...base, filter_field: 'dst', filter_value: ext }] : [base];
@@ -247,6 +267,16 @@
     } catch (e) {
       return { ok: false, error: e.message === 'no_table' ? 'no_table' : 'exception', detail: String(e && e.message || e) };
     }
+    try {
+      const cb = { date_start: base.date_start, date_end: base.date_end, status: 'ALL', ringgroup: '', filter: 'Filter' };
+      const cq = ext && /^\d{1,6}$/.test(ext) ? [{ ...cb, field_name: 'src', field_pattern: ext }, { ...cb, field_name: 'dst', field_pattern: ext }] : [{ ...cb, field_name: 'src', field_pattern: '' }];
+      const crow = [];
+      for (let qi = 0; qi < cq.length; qi++) crow.push(...await readCdr(cq[qi], (i, pages) => { chrome.storage.local.set({ panelProg: { cdr: true, q: qi + 1, qs: cq.length, page: i, pages, rows: crow.length, t: Date.now() } }).catch(() => {}); }));
+      const merged = P.mergeCdr(crow); const { cdr = {} } = await chrome.storage.local.get('cdr'); const ncdr = { ...cdr };
+      for (const [uid, v] of Object.entries(merged)) ncdr[uid] = { ...v, seenAt: Date.now() };
+      const ck = Object.keys(ncdr); if (ck.length > 12000) ck.sort((x, y) => ncdr[x].seenAt - ncdr[y].seenAt).slice(0, ck.length - 12000).forEach((k) => delete ncdr[k]);
+      await chrome.storage.local.set({ cdr: ncdr });
+    } catch (_) { /* ریز مکالمات نبود: با مدت ستون ضبط‌ها ادامه می‌دهیم */ }
     const { calls = {} } = await chrome.storage.local.get('calls'); const next = { ...calls };
     for (const r of all.values()) if (r.downloadUrl) next[r.uniqueId] = { uniqueId: r.uniqueId, namefile: r.namefile, downloadUrl: r.downloadUrl, date: r.date, time: r.time, src: r.src, dst: r.dst, durationSec: r.durationSec, durationText: r.durationText, type: r.type, extension: r.extension, direction: r.direction };
     const keys = Object.keys(next);
