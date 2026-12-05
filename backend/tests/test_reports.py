@@ -153,3 +153,23 @@ def test_system_endpoints(tmp_path, monkeypatch):
     r = c.post("/api/v1/system/key", json={"key": "good-key-abcdefg"}, headers=h)
     assert r.status_code == 200 and s.deepseek_api_key == "good-key-abcdefg" and r.json()["key"]["hint"] == "…defg" and "good-key-abcdefg" not in r.text
     assert c.get("/api/v1/system").status_code in (401, 403)
+
+
+def test_system_config_endpoint(tmp_path):
+    import json as js
+    from fastapi.testclient import TestClient
+    from app.main import create_app
+    sf = tmp_path / "sellers.json"; sf.write_text("{}", encoding="utf-8")
+    s = Settings(storage_dir=str(tmp_path / "st"), database_url=f"sqlite:///{tmp_path}/c.db", api_token="t", stt_provider="mock", sellers_file=str(sf))
+    c = TestClient(create_app(s, llm=object(), stt_factory=lambda: None)); h = {"Authorization": "Bearer t"}
+    assert c.post("/api/v1/system/config", json={"daily_budget_usd": 0}, headers=h).status_code == 400
+    assert c.post("/api/v1/system/config", json={"retention_audio_days": 999}, headers=h).status_code == 400
+    aid = _mk(DB(s.database_url), "cfg1", "14", 50)
+    r = c.post("/api/v1/system/config", json={"daily_budget_usd": 5, "retention_audio_days": 3, "llm_stream": True, "sellers": {"14": "خانم حیدریان", "x": "bad"}}, headers=h).json()
+    assert r["config"]["daily_budget_usd"] == 5 and s.retention_audio_days == 3 and r["config"]["sellers"] == {"14": "خانم حیدریان"}
+    assert js.loads(sf.read_text(encoding="utf-8"))["14"]["name"] == "خانم حیدریان"
+    from app import system as sysm
+    assert sysm.load_runtime(tmp_path / "st")["config"]["retention_audio_days"] == 3
+    # بعد از «ریستارت» مقادیر از runtime.json برمی‌گردند
+    s2 = Settings(storage_dir=str(tmp_path / "st"), database_url=f"sqlite:///{tmp_path}/c.db", api_token="t", stt_provider="mock", sellers_file=str(sf))
+    create_app(s2, llm=object(), stt_factory=lambda: None); assert s2.daily_budget_usd == 5.0 and s2.retention_audio_days == 3

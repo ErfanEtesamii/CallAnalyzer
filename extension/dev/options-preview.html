@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تنظیمات (پیش‌نمایش)</title>
+<link rel="stylesheet" href="../src/design-tokens.css"><link rel="stylesheet" href="../src/options.css"></head>
+<body>
+<script src="mock-chrome.js"></script>
+<div class="wrap">
+
+<header class="hero">
+  <span class="hero-ic" data-i="settings"></span>
+  <div><h1>تنظیمات</h1><p>اتصال، انتخاب تماس‌ها، هزینه، ظاهر و مدیریت سرور؛ همه‌چیز یک‌جا.</p></div>
+  <span class="st" id="hst"><i></i><span id="hstx">بررسی اتصال…</span></span>
+</header>
+
+<div class="layout">
+<nav class="side" aria-label="بخش‌های تنظیمات" id="nav">
+  <a href="#s-conn" data-i="link">اتصال</a>
+  <a href="#s-calls" data-i="phone">انتخاب تماس‌ها</a>
+  <a href="#s-auto" data-i="bolt">تحلیل و هزینه</a>
+  <a href="#s-perf" data-i="gauge">عملکرد</a>
+  <a href="#s-look" data-i="palette">ظاهر</a>
+  <a href="#s-server" data-i="server">سرور</a>
+  <a href="#s-backup" data-i="db">پشتیبان‌گیری</a>
+  <a href="#s-alert" data-i="send">هشدار تلگرام</a>
+  <a href="#s-key" data-i="key">کلید API</a>
+  <a href="#s-maint" data-i="tool">نگهداری</a>
+  <a href="#s-about" data-i="info">درباره</a>
+</nav>
+
+<form id="f" class="content" autocomplete="off">
+
+<section class="sec" id="s-conn">
+  <div class="sec-h"><span class="sec-ic" data-i="link"></span><div><h2>اتصال</h2><p>آدرس سرور تحلیل و توکن دسترسی. بدون این‌ها هیچ تماسی ارسال نمی‌شود.</p></div></div>
+  <label class="f" for="backendUrl">آدرس بک‌اند <span class="hint">مثال: http://192.168.10.5:8000 — فقط https، یا آدرس شبکه‌ی داخلی</span>
+    <input class="in" id="backendUrl" type="url" dir="ltr" placeholder="https://"></label>
+  <label class="f" for="token">توکن دسترسی <span class="hint">همان API_TOKEN سرور</span>
+    <span class="pw"><input class="in" id="token" type="password" dir="ltr" autocomplete="off"><button type="button" class="btn" id="showTok" aria-pressed="false">نمایش</button></span></label>
+  <label class="f" for="panelOrigin">آدرس پنل تلفنی <span class="hint">پیش‌فرض https://192.168.139.15 — اگر آدرس پنل شما فرق دارد اینجا بنویسید؛ مرورگر یک‌بار اجازه‌ی دسترسی می‌پرسد.</span>
+    <input class="in" id="panelOrigin" type="url" dir="ltr" placeholder="https://192.168.139.15"></label>
+  <div class="actions"><button type="button" class="btn primary" id="test"><span data-i="link"></span>آزمایش اتصال</button><span id="conn" class="note" role="status"></span></div>
+</section>
+
+<section class="sec" id="s-calls">
+  <div class="sec-h"><span class="sec-ic blue" data-i="phone"></span><div><h2>انتخاب تماس‌ها</h2><p>کدام تماس‌ها قابل تحلیل باشند.</p></div></div>
+  <div class="grid2">
+    <label class="f" for="minSeconds">حداقل مدت مکالمه <span class="hint">روی مدت واقعی از ریز مکالمات سنجیده می‌شود</span><span class="unit"><input class="in" id="minSeconds" type="number" min="0" max="600"><span>ثانیه</span></span></label>
+    <label class="f" for="onlyExtensions">فقط این داخلی‌ها <span class="hint">مثال: 14, 18 — خالی یعنی همه</span><input class="in" id="onlyExtensions" type="text" dir="ltr" placeholder="14, 18"></label>
+  </div>
+  <label class="switch"><input type="checkbox" id="includeInternal"><i></i><span><b>تحلیل تماس‌های داخلی بین همکاران</b><small>پیش‌فرض خاموش؛ این تماس‌ها معمولاً فروش نیستند.</small></span></label>
+</section>
+
+<section class="sec" id="s-auto">
+  <div class="sec-h"><span class="sec-ic amber" data-i="bolt"></span><div><h2>تحلیل خودکار و هزینه</h2><p>هر تحلیل هزینه دارد؛ این‌ها جلوی مصرف ناخواسته را می‌گیرند.</p></div></div>
+  <label class="switch"><input type="checkbox" id="autoAnalyze"><i></i><span><b>تحلیل خودکار هنگام باز شدن جدول</b><small>تماس‌های واجد شرایطِ تحلیل‌نشده، تا سقف زیر، خودکار به صف می‌روند.</small></span></label>
+  <div class="grid2">
+    <label class="f" for="autoLimit">سقف تحلیل خودکار در هر بار<span class="unit"><input class="in" id="autoLimit" type="number" min="1" max="100"><span>تماس</span></span></label>
+    <label class="f" for="confirmBulkOver">پرسش تأیید برای انتخاب بیش از<span class="unit"><input class="in" id="confirmBulkOver" type="number" min="1" max="500"><span>تماس</span></span></label>
+  </div>
+</section>
+
+<section class="sec" id="s-perf">
+  <div class="sec-h"><span class="sec-ic violet" data-i="gauge"></span><div><h2>عملکرد</h2><p>سرعت انتقال و بروزرسانی وضعیت.</p></div></div>
+  <div class="grid2">
+    <label class="f" for="concurrency">دانلود/آپلود هم‌زمان <span class="hint">بین ۱ تا ۵؛ عدد بالا فشار بیشتری به پنل تلفنی می‌آورد</span><span class="unit"><input class="in" id="concurrency" type="number" min="1" max="5"><span>کار</span></span></label>
+    <label class="f" for="pollSeconds">فاصله‌ی بررسی وضعیت <span class="hint">بین ۲ تا ۳۰ ثانیه</span><span class="unit"><input class="in" id="pollSeconds" type="number" min="2" max="30"><span>ثانیه</span></span></label>
+  </div>
+</section>
+
+<section class="sec" id="s-look">
+  <div class="sec-h"><span class="sec-ic rose" data-i="palette"></span><div><h2>ظاهر</h2><p>تم و نمایش امتیاز.</p></div></div>
+  <div class="f">تم
+    <div class="seg" role="group" aria-label="تم" id="themeSeg">
+      <button type="button" data-v="auto"><span data-i="monitor"></span>خودکار</button>
+      <button type="button" data-v="light"><span data-i="sun"></span>روشن</button>
+      <button type="button" data-v="dark"><span data-i="moon"></span>تیره</button>
+    </div>
+    <select id="theme" hidden><option value="auto">auto</option><option value="light">light</option><option value="dark">dark</option></select>
+  </div>
+  <label class="switch"><input type="checkbox" id="showScoreInPill"><i></i><span><b>نمایش عدد امتیاز در جدول پنل</b><small>اگر خاموش باشد فقط درجه (A تا F) نمایش داده می‌شود.</small></span></label>
+  <label class="f" for="sellersText">نام نمایشی فروشنده‌ها (فقط روی این مرورگر) <span class="hint">هر خط «داخلی=نام»، مثلاً 14=سارا. نام‌های اصلی را در بخش «سرور» تنظیم کنید؛ این فقط جایگزین محلی است.</span>
+    <textarea class="in" id="sellersText" rows="3" dir="rtl"></textarea></label>
+</section>
+
+<section class="sec" id="s-server">
+  <div class="sec-h"><span class="sec-ic green" data-i="server"></span><div><h2>سرور</h2><p>تنظیماتی که روی خود سرور اعمال و ذخیره می‌شوند (بدون ویرایش فایل و ریستارت).</p></div></div>
+  <div class="lock" id="srvLock" hidden><span data-i="lock"></span><span>برای تغییر این بخش‌ها ابتدا آدرس و توکن را در «اتصال» ذخیره کنید و اتصال برقرار باشد.</span></div>
+  <div id="srv" class="rows">
+    <div class="grid2">
+      <label class="f" for="cfgBudget">سقف هزینه‌ی روزانه <span class="hint">وقتی مصرف امروز به این مقدار برسد، تحلیل‌های تازه متوقف می‌شوند</span><span class="unit"><input class="in" id="cfgBudget" type="number" min="0.1" max="10000" step="0.5"><span>دلار</span></span></label>
+      <label class="f" for="cfgRetention">نگهداری فایل صوتی <span class="hint">۰ یعنی بعد از تحلیل بلافاصله پاک شود (و «پردازش مجدد» ممکن نیست)</span><span class="unit"><input class="in" id="cfgRetention" type="number" min="0" max="365"><span>روز</span></span></label>
+    </div>
+    <label class="switch"><input type="checkbox" id="cfgStream"><i></i><span><b>نمایش درصد پیشرفت زنده‌ی تحلیل</b><small>خروجی مدل به‌صورت جریانی خوانده می‌شود تا نوار پیشرفت واقعی دیده شود. اگر سرویس شما با جریان مشکل داشت، خاموش بگذارید.</small></span></label>
+    <div class="f">نام فروشنده‌ها <span class="hint">«داخلی» و نامی که در همه‌ی گزارش‌ها و Word نمایش داده می‌شود</span>
+      <div class="rows" id="sellerRows"></div>
+      <button type="button" class="btn sm" id="addSeller" style="justify-self:start"><span data-i="plus"></span>افزودن فروشنده</button></div>
+    <div class="actions"><button type="button" class="btn primary" id="saveSrv"><span data-i="check"></span>ذخیره‌ی تنظیمات سرور</button><span class="note" id="srvMsg" role="status"></span></div>
+  </div>
+</section>
+
+<section class="sec" id="s-backup">
+  <div class="sec-h"><span class="sec-ic blue" data-i="db"></span><div><h2>پشتیبان‌گیری از دیتابیس</h2><p>هر روز خودکار یک نسخه گرفته می‌شود و ۱۴ نسخه‌ی آخر نگه داشته می‌شود.</p></div></div>
+  <div class="tiles"><div class="tile"><b id="bkLast">—</b><small>آخرین نسخه</small></div><div class="tile"><b id="bkCount">—</b><small>نسخه‌های نگه‌داری‌شده</small></div><div class="tile"><b id="bkSize">—</b><small>حجم آخرین نسخه</small></div></div>
+  <div class="actions"><button type="button" class="btn primary" id="bkNow"><span data-i="db"></span>پشتیبان‌گیری همین حالا</button><span class="note" id="bkMsg" role="status"></span></div>
+</section>
+
+<section class="sec" id="s-alert">
+  <div class="sec-h"><span class="sec-ic rose" data-i="send"></span><div><h2>هشدار اعتبار در تلگرام</h2><p>وقتی اعتبار کم یا تمام شود، حتی بدون باز بودن کروم پیام می‌رسد (نهایتاً هر ۱۲ ساعت یک بار).</p></div></div>
+  <label class="switch"><input type="checkbox" id="alOn"><i></i><span><b>ارسال هشدار</b><small>ربات را از BotFather بسازید و شناسه‌ی عددی چت خود را از userinfobot بگیرید؛ سپس به ربات یک‌بار /start بدهید.</small></span></label>
+  <div class="grid2">
+    <label class="f" for="alTok">توکن ربات<input class="in" id="alTok" type="password" dir="ltr" autocomplete="off" placeholder="123456:ABC…"></label>
+    <label class="f" for="alChat">شناسه‌ی چت<input class="in" id="alChat" type="text" dir="ltr" placeholder="775753176"></label>
+  </div>
+  <label class="f" for="alThr">هشدار وقتی موجودی کمتر شد از <span class="unit"><input class="in" id="alThr" type="number" min="0.1" step="0.5"><span>دلار</span></span></label>
+  <div class="actions"><button type="button" class="btn primary" id="alSave"><span data-i="check"></span>ذخیره</button><button type="button" class="btn" id="alTest"><span data-i="send"></span>پیام آزمایشی</button><span class="note" id="alMsg" role="status"></span></div>
+</section>
+
+<section class="sec" id="s-key">
+  <div class="sec-h"><span class="sec-ic amber" data-i="key"></span><div><h2>کلید API</h2><p id="keyInfo">کلید فعلی: —</p></div></div>
+  <label class="f" for="keyNew">کلید جدید <span class="hint">ابتدا بررسی می‌شود؛ اگر معتبر نبود، کلید قبلی دست‌نخورده می‌ماند. بدون ریستارت اعمال می‌شود.</span><input class="in" id="keyNew" type="password" dir="ltr" autocomplete="off" placeholder="کلید جدید را اینجا بچسبانید"></label>
+  <div class="actions"><button type="button" class="btn primary" id="keySave"><span data-i="refresh"></span>بررسی و جایگزینی</button><span class="note" id="keyMsg" role="status"></span></div>
+</section>
+
+<section class="sec" id="s-maint">
+  <div class="sec-h"><span class="sec-ic violet" data-i="tool"></span><div><h2>نگهداری</h2><p>خروجی/ورودی تنظیمات و پاک‌سازی حافظه‌ی این مرورگر. توکن در خروجی نمی‌آید.</p></div></div>
+  <p class="note" id="stats"></p>
+  <div class="actions">
+    <button class="btn" id="export" type="button"><span data-i="download"></span>خروجی تنظیمات</button>
+    <button class="btn" id="import" type="button"><span data-i="upload"></span>وارد کردن تنظیمات</button><input id="file" type="file" accept="application/json" hidden>
+    <button class="btn" id="clearCdr" type="button">پاک‌کردن حافظه‌ی ریز مکالمات</button>
+    <button class="btn" id="clearJobs" type="button">پاک‌کردن تاریخچه‌ی صف</button>
+    <button class="btn danger" id="reset" type="button">بازنشانی به پیش‌فرض</button>
+  </div>
+</section>
+
+<section class="sec" id="s-about">
+  <div class="sec-h"><span class="sec-ic" data-i="info"></span><div><h2>درباره</h2><p>افزونه <span id="ver"></span> · بک‌اند <span id="bver">—</span> · روبریک <span id="rver">—</span></p></div></div>
+  <p class="note" id="syncWarn" hidden style="color:var(--danger)">نسخه‌ی جدیدتری روی سرور هست ولی روی این کامپیوتر همگام نمی‌شود. همگام‌ساز خودکار (Task Scheduler ← CallAnalyzerExtSync) را بررسی کنید یا install-client.bat را دوباره اجرا کنید.</p>
+  <p class="note">اگر دانلود از پنل شکست خورد، آدرس پنل را در تب جدید باز کنید و گواهی را بپذیرید.</p>
+</section>
+
+</form></div></div>
+
+<div class="savebar" id="savebar"><div><span class="dot"></span><span id="msg" role="status">بدون تغییر</span><button class="btn primary" type="submit" form="f"><span data-i="check"></span>ذخیره‌ی تنظیمات اتصال و برنامه</button></div></div>
+<script src="../src/lib/settings.js"></script><script src="../src/options.js"></script></body></html>

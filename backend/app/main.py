@@ -42,6 +42,13 @@ class KeyIn(BaseModel):
     key: str
 
 
+class ConfigIn(BaseModel):
+    daily_budget_usd: float | None = None
+    retention_audio_days: int | None = None
+    llm_stream: bool | None = None
+    sellers: dict[str, str] | None = None
+
+
 class BatchIn(BaseModel):
     unique_ids: list[str]
 
@@ -103,6 +110,13 @@ def create_app(settings: Settings | None = None, llm=None, stt_factory=None) -> 
     vocab = Path("domain_vocab.txt").read_text(encoding="utf-8").replace("\n", "، ") if Path("domain_vocab.txt").exists() else ""
     from app import system as sysm
     _rt0 = sysm.load_runtime(Path(s.storage_dir))
+    _cf = _rt0.get("config") or {}
+    if "daily_budget_usd" in _cf:
+        s.daily_budget_usd = float(_cf["daily_budget_usd"])
+    if "retention_audio_days" in _cf:
+        s.retention_audio_days = int(_cf["retention_audio_days"])
+    if "llm_stream" in _cf:
+        os.environ["LLM_STREAM"] = "1" if _cf["llm_stream"] else "0"
     if _rt0.get("key") and s.llm_provider == "deepseek":
         s.deepseek_api_key = _rt0["key"]  # کلیدی که از پنل عوض شده بر .env مقدم است
     if llm is None:
@@ -246,6 +260,8 @@ def create_app(settings: Settings | None = None, llm=None, stt_factory=None) -> 
         rt = sysm.load_runtime(storage); al = rt.get("alert") or {}; bl = sysm.list_backups(bdir)
         return {"version": VERSION, "backup": {"last": bl[0] if bl else None, "count": len(bl), "keep": sysm.KEEP_BACKUPS, "items": bl[:10], "auto": "روزانه"},
                 "alert": {"enabled": bool(al.get("enabled")), "chat_id": al.get("chat_id") or "", "threshold": float(al.get("threshold") or 1.0), "token_hint": sysm.hint(al.get("token")), "last": (rt.get("alert_state") or {}).get("last") or None},
+                "config": {"daily_budget_usd": s.daily_budget_usd, "retention_audio_days": s.retention_audio_days, "llm_stream": os.environ.get("LLM_STREAM", "0") == "1",
+                           "sellers": {str(k): (v.get("name") if isinstance(v, dict) else v) for k, v in sellers.items()}},
                 "key": {"hint": sysm.hint(s.deepseek_api_key), "from_panel": bool(rt.get("key")), "provider": s.llm_provider}}
 
     @app.get("/api/v1/system")
@@ -301,6 +317,31 @@ def create_app(settings: Settings | None = None, llm=None, stt_factory=None) -> 
         CREDIT.note_ok(); _cr._cache.update(t=0, v=None)
         db.audit(user, "api_key_changed", None)
         return {"ok": True, "wallet": bal, **_sys_info()}
+
+    @app.post("/api/v1/system/config")
+    async def system_config(b: ConfigIn, user: str = Depends(auth)):
+        async with rt_lock:
+            rt = sysm.load_runtime(storage); cf = rt.setdefault("config", {})
+            if b.daily_budget_usd is not None:
+                if not 0.1 <= b.daily_budget_usd <= 10000:
+                    raise HTTPException(400, "سقف هزینه‌ی روزانه باید بین ۰٫۱ و ۱۰٬۰۰۰ دلار باشد.")
+                s.daily_budget_usd = cf["daily_budget_usd"] = round(b.daily_budget_usd, 2)
+            if b.retention_audio_days is not None:
+                if not 0 <= b.retention_audio_days <= 365:
+                    raise HTTPException(400, "مدت نگهداری فایل صوتی باید بین ۰ و ۳۶۵ روز باشد (۰ یعنی همان لحظه پاک شود).")
+                s.retention_audio_days = cf["retention_audio_days"] = int(b.retention_audio_days)
+            if b.llm_stream is not None:
+                cf["llm_stream"] = bool(b.llm_stream); os.environ["LLM_STREAM"] = "1" if b.llm_stream else "0"
+            if b.sellers is not None:
+                clean = {str(k).strip(): str(v).strip()[:60] for k, v in b.sellers.items() if str(k).strip().isdigit() and str(v).strip()}
+                Path(s.sellers_file).parent.mkdir(parents=True, exist_ok=True)
+                Path(s.sellers_file).write_text(json.dumps({k: {"name": v} for k, v in clean.items()}, ensure_ascii=False, indent=2), encoding="utf-8")
+                sellers.clear(); sellers.update({k: {"name": v} for k, v in clean.items()})
+                for ext, nm in clean.items():
+                    db.x("UPDATE analyses SET seller_name=? WHERE seller_ext=? AND (seller_name IS NULL OR seller_name<>?)", (nm, ext, nm))
+            sysm.save_runtime(storage, rt)
+        db.audit(user, "config_changed", None)
+        return _sys_info()
 
     async def _backup_loop():
         await asyncio.sleep(60)
