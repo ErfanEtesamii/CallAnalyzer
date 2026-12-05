@@ -233,11 +233,13 @@
     if (!start) return { ok: false, error: 'no_date_field', form: dumpForm() };
     sessionStorage.setItem('caPending', String(Date.now()));
     setVal(start, jalali); if (end) setVal(end, jalali);
-    const btn = [...document.querySelectorAll('button,input[type=submit],input[type=button],a.btn,a.button')].filter((b) => !b.closest('.ca-host'))
-      .find((b) => /جست|نمایش|فیلتر|اعمال|search|show|filter|apply|submit|go/i.test(`${b.value || ''} ${b.textContent || ''} ${b.id || ''} ${b.name || ''}`) && !/export|csv|excel|print|pdf/i.test(`${b.value || ''} ${b.textContent || ''}`));
+    const BAD = /delete|remove|del\b|erase|حذف|پاک|export|csv|excel|print|pdf|download|دانلود/i;
+    const lab = (b) => `${b.value || ''} ${b.textContent || ''} ${b.id || ''} ${b.name || ''} ${b.title || ''}`;
+    const btn = [...document.querySelectorAll('button,input[type=submit],input[type=button],a.btn,a.button')].filter((b) => !b.closest('.ca-host') && !BAD.test(lab(b)) && !BAD.test(String(b.getAttribute('onclick') || '')))
+      .find((b) => /search|show|query|filter|apply|جست|نمایش|فیلتر|اعمال/i.test(lab(b)));
     const form = start.form || start.closest('form');
     try { window.__caNav = false; addEventListener('beforeunload', () => { window.__caNav = true; }, { once: true }); } catch (_) { /* */ }
-    if (btn) btn.click(); else if (form) { form.requestSubmit ? form.requestSubmit() : form.submit(); } else return { ok: false, error: 'no_submit', form: dumpForm() };
+    if (btn) btn.click(); else return { ok: false, error: 'no_submit', form: dumpForm() };
     await sleep(500); await settle();
     if (showAllRows()) { await sleep(300); await settle(8000, 700); }
     refresh(); await sleep(150); persistCalls(); await sleep(1100);

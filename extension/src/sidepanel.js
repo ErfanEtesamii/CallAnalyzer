@@ -798,7 +798,7 @@ async function renderAttention(reuse) {
 let cpDay = null, cpExt = null, cpKind = null, cpSel = new Set(), SRV_SELLERS = null;
 let cpSearching = null, cpErr = null; const cpSearched = {};
 const CP_GROUPS = [['mobile', 'شماره‌های شخصی', 'mobile'], ['landline', 'شماره‌های ثابت', 'building'], ['other', 'سایر شماره‌ها', 'phone']];
-const CP_ERR = { not_monitoring: 'صفحه‌ی «ضبط مکالمات» پنل باز نشد.', no_date_field: 'فیلد تاریخ در صفحه‌ی «ضبط مکالمات» پنل پیدا نشد.', no_submit: 'دکمه‌ی جستجوی پنل پیدا نشد.', no_content: 'افزونه در تب پنل فعال نیست؛ تب پنل را یک بار رفرش کنید.', open_failed: 'باز کردن پنل تلفنی ممکن نشد (اتصال/گواهی را بررسی کنید).', exception: 'در جستجوی پنل خطایی رخ داد.' };
+const CP_ERR = { not_monitoring: 'صفحه‌ی «ضبط مکالمات» پنل باز نشد.', no_date_field: 'فیلد تاریخ در صفحه‌ی «ضبط مکالمات» پنل پیدا نشد.', no_submit: 'دکمه‌ی جستجوی پنل پیدا نشد.', unknown: 'نسخه‌ی افزونه هنوز به‌روز نشده؛ در chrome://extensions دکمه‌ی ری‌لود افزونه را بزنید و دوباره امتحان کنید.', no_content: 'افزونه در تب پنل فعال نیست؛ تب پنل را یک بار رفرش کنید.', open_failed: 'باز کردن پنل تلفنی ممکن نشد (اتصال/گواهی را بررسی کنید).', exception: 'در جستجوی پنل خطایی رخ داد.' };
 /** از افزونه می‌خواهیم همین روز را در پنل تلفنی جستجو کند؛ نتیجه از طریق storage می‌آید و فهرست خودش تازه می‌شود. */
 async function cpSearch(day) {
   if (cpSearching) return; cpSearching = day; cpErr = null; renderCalls();
