@@ -626,10 +626,7 @@ async function renderAttention() {
   const open = (a) => { chrome.storage.local.set({ focusUid: a.unique_id }); setTab('analysis'); };
   const who = (a) => sellerName({ seller_name: a.seller_name, seller_ext: a.seller_ext });
   const total = low.length + fails.length + F.length + O.length;
-  const hero = el('section', 'att-hero' + (total ? '' : ' calm')); const hi = el('span', 'ah-ic'); hi.append(icon(total ? 'bell' : 'check'));
-  const ht = el('div', 'ah-tx'); ht.append(el('small', null, 'مرکز توجه'), el('b', null, total ? fa.format(total) + ' مورد نیازمند اقدام' : 'همه‌چیز مرتب است'), el('span', null, total ? 'ابتدا پیگیری‌های دیرکرددار را انجام دهید.' : 'موردی برای پیگیری نیست.'));
-  hero.append(hi, ht);
-  const hd = el('div', 'att-tiles'); [['پیگیری باز', F.length, 'bell', 'amber'], ['اعتراض بی‌پاسخ', O.length, 'flag', 'rose'], ['امتیاز پایین', low.length, 'trend', 'violet'], ['ناموفق', fails.length, 'alert', 'red']].forEach(([k, x, ic, tone]) => { const t = el('div', 'att-tile ' + tone + (x ? ' has' : '')); const i = el('span', 'ti'); i.append(icon(ic)); t.append(i, el('b', null, fa.format(x)), el('small', null, k)); hd.append(t); }); v.append(hero, hd);
+  const hd = el('div', 'att-tiles'); [['پیگیری باز', F.length, 'bell', 'amber'], ['اعتراض بی‌پاسخ', O.length, 'flag', 'rose'], ['امتیاز پایین', low.length, 'trend', 'violet'], ['ناموفق', fails.length, 'alert', 'red']].forEach(([k, x, ic, tone]) => { const t = el('div', 'att-tile ' + tone + (x ? ' has' : '')); const i = el('span', 'ti'); i.append(icon(ic)); t.append(i, el('b', null, fa.format(x)), el('small', null, k)); hd.append(t); }); v.append(hd);
   if (!total) { v.append(empty('check', 'همه‌چیز مرتب است', 'پیگیری باز، اعتراض بی‌پاسخ، تماس ضعیف یا پردازش ناموفقی وجود ندارد.')); return; }
   const card = (a, kind, lines) => {
     const late = a.age_days >= 2, c = el('div', 'fcard fu' + (late ? ' late' : '')); const top = el('div', 'fc-h');

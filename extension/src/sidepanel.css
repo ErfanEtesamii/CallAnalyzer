@@ -762,7 +762,7 @@ html,body{overflow-x:hidden}
 @keyframes ring{0%,60%,100%{transform:rotate(0)}65%{transform:rotate(12deg)}75%{transform:rotate(-10deg)}85%{transform:rotate(6deg)}}
 .ah-tx{display:grid;gap:3px;position:relative;z-index:1}
 .ah-tx small{opacity:.8;font-size:12px}.ah-tx b{font-size:18px;line-height:1.5}.ah-tx span{opacity:.85;font-size:12.5px}
-.att-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.att-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .att-tile{display:grid;justify-items:center;gap:2px;padding:10px 4px 9px;border-radius:16px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-1);text-align:center}
 .att-tile .ti{display:grid;place-items:center;width:30px;height:30px;border-radius:11px;background:var(--surface-2,#f1f4f6);color:var(--ink-3,#788);margin-bottom:3px}
 .att-tile .ti svg{width:16px;height:16px}
