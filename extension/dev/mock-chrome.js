@@ -70,7 +70,7 @@
     permissions: { request: async () => true }, scripting: { unregisterContentScripts: async () => {}, registerContentScripts: async () => {} },
     storage: { local: { get: async (k) => { const o = {}; (Array.isArray(k) ? k : [k]).forEach((x) => { if (x in store) o[x] = store[x]; }); return o; }, set: async (o) => Object.assign(store, o), remove: async () => {} }, onChanged: { addListener() {} } },
     runtime: { openOptionsPage() {}, getManifest: () => ({ version: 'dev' }), sendMessage: async (m) => {
-      if (m.type === 'PANEL_SEARCH') { window.__posts = (window.__posts || []).concat([['PANEL_SEARCH', m.from, m.to]]); return q.get('searchfail') ? { ok: false, error: 'no_date_field', form: [{ t: 'input', type: 'text', name: 'x_date', id: '', ph: '', val: '', text: '' }] } : { ok: true, n: 3 }; }
+      if (m.type === 'PANEL_SEARCH') { window.__posts = (window.__posts || []).concat([['PANEL_SEARCH', m.from, m.to, m.ext]]); return q.get('searchfail') ? { ok: false, error: 'no_table' } : { ok: true, n: 3 }; }
       if (m.type === 'ENQUEUE') { window.__posts = (window.__posts || []).concat([['ENQUEUE', JSON.stringify(m.rows.map((r) => r.uniqueId))]]); return { ok: true, added: m.rows.length, skipped: 0 }; }
       if (m.type === 'GET_JOBS') return { jobs: store.jobs };
       if (m.type !== 'API') return { ok: true };

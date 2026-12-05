@@ -191,65 +191,67 @@
     }, 800);
   }
 
-  /* ---------- جستجوی خودکار در صفحه‌ی «ضبط مکالمات» (به درخواست پنل کناری) ---------- */
+  /* ---------- جستجوی خودکار در «ضبط مکالمات» (به درخواست پنل کناری) ----------
+     فقط درخواست‌های GET خواندنی به همان صفحه‌ی پنل می‌فرستیم (هیچ دکمه‌ای کلیک نمی‌شود؛ پس هیچ‌وقت چیزی حذف نمی‌شود). */
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  function dumpForm() {
-    return [...document.querySelectorAll('input,select,button,textarea')].filter((e) => !e.closest('.ca-host')).slice(0, 60).map((e) => ({
-      t: e.tagName.toLowerCase(), type: e.type || '', name: e.name || '', id: e.id || '', ph: e.placeholder || '', val: String(e.value || '').slice(0, 24), text: (e.tagName === 'BUTTON' ? e.textContent.trim().slice(0, 24) : ''),
-    }));
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const panelDate = (key) => { const [y, m, d] = key.split('-').map(Number); return `${String(d).padStart(2, '0')} ${MON[m - 1]} ${y}`; };
+  async function fetchPage(params) {
+    const q = new URLSearchParams({ menu: 'monitoring', ...params });
+    const res = await fetch(location.origin + '/index.php?' + q.toString(), { credentials: 'include' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return new DOMParser().parseFromString(await res.text(), 'text/html');
   }
-  function setVal(e, v) {
-    const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value');
-    if (d && d.set) d.set.call(e, v); else e.value = v;
-    ['input', 'change', 'blur'].forEach((t) => e.dispatchEvent(new Event(t, { bubbles: true })));
+  function rowsOfDoc(doc) {
+    let map = null, table = null;
+    for (const t of doc.querySelectorAll('table')) {
+      const m = P.mapColumns([...t.querySelectorAll('thead th, tr:first-child th')].map((h) => h.textContent));
+      if ('duration' in m && 'message' in m) { map = m; table = t; break; }
+    }
+    if (!table) return null;
+    const out = [];
+    for (const tr of table.querySelectorAll('tbody tr, tr')) {
+      const tds = [...tr.children].filter((c) => c.tagName === 'TD'); if (tds.length < 5) continue;
+      const links = [...tr.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'));
+      const row = P.parseRow(map, tds.map((td) => td.textContent), links, location.href);
+      if (row) out.push(row);
+    }
+    return out;
   }
-  /** تا وقتی DOM جدول چند لحظه ساکن شود صبر می‌کند (حداکثر maxMs) */
-  function settle(maxMs = 12000, quiet = 900) {
-    return new Promise((resolve) => {
-      let qt = null, done = false;
-      const fin = () => { if (done) return; done = true; mo.disconnect(); clearTimeout(qt); clearTimeout(mt); resolve(); };
-      const arm = () => { clearTimeout(qt); qt = setTimeout(fin, quiet); };
-      const mo = new MutationObserver((m) => { if (m.some((x) => !(x.target.closest && x.target.closest('.ca-host')))) arm(); });
-      mo.observe(document.body, { childList: true, subtree: true, characterData: true });
-      const mt = setTimeout(fin, maxMs); arm();
-    });
+  const pagesOf = (doc) => { const m = (doc.body.innerText || doc.body.textContent || '').match(/Page[\s\S]{0,30}?of\s*(\d+)/); return m ? parseInt(m[1], 10) : 1; };
+  async function runQuery(base, onPage) {
+    const rows = []; let doc = await fetchPage(base), pages = pagesOf(doc), i = 1;
+    for (;;) {
+      const r = rowsOfDoc(doc); if (r === null) { if (i === 1) throw new Error('no_table'); break; }
+      rows.push(...r); onPage(i, pages, rows.length);
+      if (i >= pages || i >= 150) break;
+      await sleep(120); doc = await fetchPage({ ...base, nav: 'next', start: String(i) }); i++;
+    }
+    return rows;
   }
-  function showAllRows() {
-    const sel = [...document.querySelectorAll('select')].find((s) => /_length$/.test(s.name || '') || /length/i.test(s.name + s.id));
-    if (!sel) return false;
-    const opts = [...sel.options]; const all = opts.find((o) => o.value === '-1') || opts.sort((a, b) => (parseInt(b.value, 10) || 0) - (parseInt(a.value, 10) || 0))[0];
-    if (!all || sel.value === all.value) return false;
-    setVal(sel, all.value); return true;
-  }
-  async function searchPanel(jFrom, jTo) {
-    if (!/[?&]menu=monitoring/.test(location.search)) return { ok: false, error: 'not_monitoring' };
-    const inputs = [...document.querySelectorAll('input')].filter((i) => !['hidden', 'checkbox', 'radio', 'submit', 'button', 'file', 'image'].includes(i.type) && !i.closest('.ca-host') && !/_filter$|search/i.test(i.name || '') && !(i.closest('.dataTables_filter')));
-    const txt = (i) => `${i.name || ''} ${i.id || ''} ${i.placeholder || ''} ${(i.labels && i.labels[0] && i.labels[0].textContent) || ''}`;
-    const isDate = (i) => /date|تاریخ|jdate|persian|calendar|datepicker/i.test(txt(i)) || /date/i.test(i.type);
-    const isStart = (i) => /start|from|begin|شروع|^از| از /i.test(txt(i)), isEnd = (i) => /end|until|stop|finish|پایان|تا /i.test(txt(i)) && !/start/i.test(txt(i));
-    const dates = inputs.filter(isDate);
-    let start = dates.find(isStart) || dates[0] || inputs.find(isStart);
-    let end = dates.find((i) => i !== start && isEnd(i)) || dates.find((i) => i !== start);
-    if (!start) return { ok: false, error: 'no_date_field', form: dumpForm() };
-    sessionStorage.setItem('caPending', String(Date.now()));
-    setVal(start, jFrom); if (end) setVal(end, jTo || jFrom);
-    const BAD = /delete|remove|del\b|erase|حذف|پاک|export|csv|excel|print|pdf|download|دانلود/i;
-    const lab = (b) => `${b.value || ''} ${b.textContent || ''} ${b.id || ''} ${b.name || ''} ${b.title || ''}`;
-    const btn = [...document.querySelectorAll('button,input[type=submit],input[type=button],a.btn,a.button')].filter((b) => !b.closest('.ca-host') && !BAD.test(lab(b)) && !BAD.test(String(b.getAttribute('onclick') || '')))
-      .find((b) => /search|show|query|filter|apply|جست|نمایش|فیلتر|اعمال/i.test(lab(b)));
-    const form = start.form || start.closest('form');
-    try { window.__caNav = false; addEventListener('beforeunload', () => { window.__caNav = true; }, { once: true }); } catch (_) { /* */ }
-    if (btn) btn.click(); else return { ok: false, error: 'no_submit', form: dumpForm() };
-    await sleep(500); await settle();
-    if (showAllRows()) { await sleep(300); await settle(8000, 700); }
-    refresh(); await sleep(150); persistCalls(); await sleep(1100);
-    sessionStorage.removeItem('caPending');
-    return { ok: true, n: state.order.length, usedButton: !!btn };
+  async function searchPanel(fromKey, toKey, ext) {
+    const base = { date_start: panelDate(fromKey), date_end: panelDate(toKey || fromKey), filter_field: 'src', filter_value: '', filter_value_recordingfile: 'incoming', show: 'Show' };
+    const queries = ext && /^\d{1,6}$/.test(ext) ? [{ ...base, filter_field: 'src', filter_value: ext }, { ...base, filter_field: 'dst', filter_value: ext }] : [base];
+    const all = new Map(); let pagesTot = 0;
+    try {
+      for (let qi = 0; qi < queries.length; qi++) {
+        const rows = await runQuery(queries[qi], (i, pages, n) => { if (qi === 0) pagesTot = pages; chrome.storage.local.set({ panelProg: { q: qi + 1, qs: queries.length, page: i, pages, rows: n, t: Date.now() } }).catch(() => {}); });
+        rows.forEach((r) => all.set(r.uniqueId, r));
+      }
+    } catch (e) {
+      return { ok: false, error: e.message === 'no_table' ? 'no_table' : 'exception', detail: String(e && e.message || e) };
+    }
+    const { calls = {} } = await chrome.storage.local.get('calls'); const next = { ...calls };
+    for (const r of all.values()) if (r.downloadUrl) next[r.uniqueId] = { uniqueId: r.uniqueId, namefile: r.namefile, downloadUrl: r.downloadUrl, date: r.date, time: r.time, src: r.src, dst: r.dst, durationSec: r.durationSec, durationText: r.durationText, type: r.type, extension: r.extension, direction: r.direction };
+    const keys = Object.keys(next);
+    if (keys.length > 8000) keys.sort((a, b) => parseFloat(next[b].uniqueId) - parseFloat(next[a].uniqueId)).slice(8000).forEach((k) => delete next[k]);
+    await chrome.storage.local.set({ calls: next }); chrome.storage.local.remove('panelProg').catch(() => {});
+    return { ok: true, n: all.size, pages: pagesTot };
   }
   if (chrome.runtime.onMessage) {
     chrome.runtime.onMessage.addListener((msg, _s, send) => {
       if (!msg || msg.type !== 'CA_SEARCH') return false;
-      searchPanel(String(msg.from || ''), String(msg.to || '')).then(send, (e) => send({ ok: false, error: 'exception', detail: String(e && e.message || e) }));
+      searchPanel(String(msg.from || ''), String(msg.to || ''), String(msg.ext || '')).then(send, (e) => send({ ok: false, error: 'exception', detail: String(e && e.message || e) }));
       return true;
     });
   }
@@ -346,7 +348,6 @@
       return;
     }
     refresh(); await syncStatuses(); autoRun();
-    if (sessionStorage.getItem('caPending') && Date.now() - Number(sessionStorage.getItem('caPending')) < 60000) { sessionStorage.removeItem('caPending'); await sleep(900); if (showAllRows()) { await settle(8000, 700); } refresh(); persistCalls(); }
     const target = findTable()?.table.parentElement || document.body;
     new MutationObserver((muts) => { if (muts.some((m) => !(m.target.closest && m.target.closest('.ca-host')))) debounced(); })
       .observe(target, { childList: true, subtree: true });

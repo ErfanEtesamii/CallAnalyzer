@@ -1029,3 +1029,5 @@ html{scroll-padding-bottom:96px}
 @media (prefers-reduced-motion:reduce){.jc{animation:none}}
 
 .cp-presets{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.cp-presets .fchip{min-width:0;padding:0 4px;font-size:12px;white-space:nowrap}
+
+.cp-pt{text-align:center;color:var(--text-2);font-weight:700;font-size:12px}

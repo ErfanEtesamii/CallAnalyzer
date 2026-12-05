@@ -799,12 +799,12 @@ async function renderAttention(reuse) {
 let cpFrom = null, cpTo = null, cpExt = null, cpKind = null, cpSel = new Set(), SRV_SELLERS = null, cpCal = null;
 let cpSearching = null, cpErr = null; const cpSearched = {};
 const CP_GROUPS = [['mobile', 'شماره‌های شخصی', 'mobile'], ['landline', 'شماره‌های ثابت', 'building'], ['other', 'سایر شماره‌ها', 'phone']];
-const CP_ERR = { not_monitoring: 'صفحه‌ی «ضبط مکالمات» پنل باز نشد.', no_date_field: 'فیلد تاریخ در صفحه‌ی «ضبط مکالمات» پنل پیدا نشد.', no_submit: 'دکمه‌ی جستجوی پنل پیدا نشد.', unknown: 'نسخه‌ی افزونه هنوز به‌روز نشده؛ در chrome://extensions دکمه‌ی ری‌لود افزونه را بزنید و دوباره امتحان کنید.', no_content: 'افزونه در تب پنل فعال نیست؛ تب پنل را یک بار رفرش کنید.', open_failed: 'باز کردن پنل تلفنی ممکن نشد (اتصال/گواهی را بررسی کنید).', exception: 'در جستجوی پنل خطایی رخ داد.' };
-const cpKey = () => cpFrom + '_' + cpTo;
+const CP_ERR = { not_monitoring: 'صفحه‌ی «ضبط مکالمات» پنل باز نشد.', no_table: 'جدول «ضبط مکالمات» در پاسخ پنل پیدا نشد (شاید نشست پنل منقضی شده؛ یک بار وارد پنل شوید).', unknown: 'نسخه‌ی افزونه هنوز به‌روز نشده؛ در chrome://extensions دکمه‌ی ری‌لود افزونه را بزنید و دوباره امتحان کنید.', no_content: 'افزونه در تب پنل فعال نیست؛ تب پنل را یک بار رفرش کنید.', open_failed: 'باز کردن پنل تلفنی ممکن نشد (اتصال/گواهی را بررسی کنید).', exception: 'در جستجوی پنل خطایی رخ داد.' };
+const cpKey = () => cpFrom + '_' + cpTo + '_' + (cpExt && /^\d+$/.test(cpExt) ? cpExt : '');
 /** از افزونه می‌خواهیم بازه را در پنل تلفنی جستجو کند؛ نتیجه از طریق storage می‌آید و فهرست خودش تازه می‌شود. */
 async function cpSearch() {
   if (cpSearching) return; const key = cpKey(); cpSearching = key; cpErr = null; renderCalls();
-  let r; try { r = await call('PANEL_SEARCH', { from: CACalls.jalaliStr(cpFrom), to: CACalls.jalaliStr(cpTo) }); } catch (e) { r = { ok: false, error: 'exception', detail: String(e && e.message || e) }; }
+  let r; try { r = await call('PANEL_SEARCH', { from: cpFrom, to: cpTo, ext: cpExt && /^\d+$/.test(cpExt) ? cpExt : '' }); } catch (e) { r = { ok: false, error: 'exception', detail: String(e && e.message || e) }; }
   cpSearching = null; if (r && r.ok) cpSearched[key] = { t: Date.now(), n: r.n }; else cpErr = { key, ...(r || { error: 'exception' }) };
   if (tab === 'calls') renderCalls();
 }
@@ -869,7 +869,7 @@ async function renderCalls() {
   /* جستجو در پنل */
   const sb = el('div', 'cp-search');
   const go = el('button', 'btn primary', null, { type: 'button' }); go.disabled = !!cpSearching; go.append(icon(busy ? 'clock' : 'refresh'), document.createTextNode(busy ? 'در حال جستجو…' : (cpSearched[cpKey()] ? 'به‌روزرسانی از پنل تلفنی' : 'جستجوی این بازه در پنل تلفنی'))); go.onclick = () => cpSearch();
-  sb.append(go); if (busy) sb.append(el('div', 'cp-prog')); v.append(sb);
+  sb.append(go); if (busy) { sb.append(el('div', 'cp-prog')); sb.append(el('small', 'cp-pt', 'در حال اتصال به پنل…')); } v.append(sb);
   if (cpErr && cpErr.key === cpKey()) {
     const eb = el('div', 'cp-err'); eb.append(el('b', null, CP_ERR[cpErr.error] || 'جستجو ناموفق بود.'));
     if (cpErr.form) { const d = el('details'); d.append(el('summary', null, 'جزئیات فنی (برای ارسال به سازنده)')); const pr = el('pre', 'ltr', JSON.stringify(cpErr.form, null, 1)); const cp = el('button', 'btn sm', 'کپی'); cp.type = 'button'; cp.onclick = () => navigator.clipboard.writeText(pr.textContent).then(() => toast('کپی شد.')); d.append(cp, pr); eb.append(d); }
@@ -881,7 +881,7 @@ async function renderCalls() {
   /* داخلی */
   v.append(secHead('user', 'کارشناس (داخلی)'));
   const ech = el('div', 'cp-exts'); const totalAll = Object.values(rangeExts).reduce((a, b) => a + b, 0);
-  const mkE = (key, label, n) => { const b = el('button', 'ex' + (n ? '' : ' zero'), null, { type: 'button', 'aria-pressed': String((cpExt || null) === key) }); b.append(el('span', 'ex-n', fa.format(n)), el('span', 'ex-t', label)); b.onclick = () => { cpExt = key; cpSel.clear(); renderCalls(); }; return b; };
+  const mkE = (key, label, n) => { const b = el('button', 'ex' + (n ? '' : ' zero'), null, { type: 'button', 'aria-pressed': String((cpExt || null) === key) }); b.append(el('span', 'ex-n', fa.format(n)), el('span', 'ex-t', label)); b.onclick = () => { cpExt = key; cpSel.clear(); renderCalls(); if (key && /^\d+$/.test(key) && !cpSearched[cpKey()]) setTimeout(cpSearch, 60); }; return b; };
   ech.append(mkE(null, 'همه', totalAll));
   [...knownExts].filter((e) => e !== '—').sort((a, b) => (rangeExts[b] || 0) - (rangeExts[a] || 0) || Number(a) - Number(b)).forEach((e) => ech.append(mkE(e, nm(e).replace(/^داخلی\s*/, 'داخلی ') + (nm(e).includes(e) ? '' : ' · ' + e), rangeExts[e] || 0)));
   if (rangeExts['—']) ech.append(mkE('—', 'نامشخص', rangeExts['—']));
@@ -974,7 +974,8 @@ const THEME_FA = { auto: 'خودکار', light: 'روشن', dark: 'تیره' };
 $('#theme').onclick = async () => { const { theme = 'auto' } = await chrome.storage.local.get('theme'); const n = { auto: 'light', light: 'dark', dark: 'auto' }[theme] || 'auto'; applyTheme(n); await chrome.storage.local.set({ theme: n }); toast('تم: ' + THEME_FA[n]); };
 chrome.storage.local.get(['theme', 'sellersText']).then((s) => { applyTheme(s.theme || 'auto'); SELLERS = CASettings.parseSellers(s.sellersText); });
 chrome.storage.onChanged.addListener((ch) => {
-  if (tab === 'calls' && (ch.calls || ch.cdr || ch.jobs)) { clearTimeout(cpT); cpT = setTimeout(renderCalls, 500); }
+  if (tab === 'calls' && ch.panelProg && ch.panelProg.newValue) { const pt = document.querySelector('.cp-pt'), p = ch.panelProg.newValue; if (pt) pt.textContent = `صفحه‌ی ${fa.format(p.page)} از ${fa.format(p.pages)} · ${fa.format(p.rows)} ضبط خوانده شد` + (p.qs > 1 ? ` (جستجو ${fa.format(p.q)} از ${fa.format(p.qs)})` : ''); }
+  if (tab === 'calls' && !cpSearching && (ch.calls || ch.cdr || ch.jobs)) { clearTimeout(cpT); cpT = setTimeout(renderCalls, 500); }
   if (ch.theme) applyTheme(ch.theme.newValue); if (ch.sellersText) SELLERS = CASettings.parseSellers(ch.sellersText.newValue);
   if (ch.focusUid && tab === 'analysis') load(ch.focusUid.newValue); if (ch.jobs) { followNewJob(ch.jobs.newValue || {}); if (tab === 'queue') renderQueue(); else updateBadge(Object.values(ch.jobs.newValue || {}).filter((j) => ['queued', 'downloading', 'uploading', 'processing'].includes(j.state)).length); }
 });
