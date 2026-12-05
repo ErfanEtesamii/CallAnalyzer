@@ -1123,3 +1123,13 @@ html{scroll-padding-bottom:96px}
 .ex.zero{opacity:.5!important}
 .ex[aria-pressed=true]{background:var(--brand-700)!important;border-color:var(--brand-700)!important;box-shadow:none!important;opacity:1!important}
 .ex[aria-pressed=true] .ex-t{color:#fff!important}.ex[aria-pressed=true] .ex-n{background:rgba(255,255,255,.22)!important;color:#fff!important}
+
+/* ---- کارشناس‌ها: شبکه‌ی هم‌اندازه ---- */
+.cp-exts{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px!important}
+.ex{display:flex!important;align-items:center;justify-content:space-between;gap:6px!important;height:50px;min-height:50px!important;padding:6px 10px!important;border-radius:16px!important;width:100%}
+.ex-t{display:grid;gap:1px;min-width:0;text-align:start}
+.ex-t b{font-size:12.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ex-t small{font-size:10.5px;font-weight:600;color:var(--text-3)}
+.ex[aria-pressed=true] .ex-t small{color:rgba(255,255,255,.75)}
+.ex-n{flex:none;min-width:26px!important;height:26px!important;font-size:12px!important}
+@media (max-width:380px){.cp-exts{grid-template-columns:repeat(2,minmax(0,1fr))}}

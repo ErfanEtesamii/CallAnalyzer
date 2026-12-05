@@ -893,7 +893,7 @@ async function renderCalls() {
   /* داخلی */
   v.append(secHead('user', 'کارشناس (داخلی)'));
   const ech = el('div', 'cp-exts'); const totalAll = Object.values(rangeExts).reduce((a, b) => a + b, 0);
-  const mkE = (key, label, n) => { const b = el('button', 'ex' + (n ? '' : ' zero'), null, { type: 'button', 'aria-pressed': String((cpExt || null) === key) }); b.append(el('span', 'ex-n', fa.format(n)), el('span', 'ex-t', label)); b.onclick = () => { cpExt = key; cpSel.clear(); renderCalls(); if (key && /^\d+$/.test(key) && !cpSearched[cpKey()] && !cpAllLoaded()) setTimeout(cpSearch, 60); }; return b; };
+  const mkE = (key, label, n) => { const b = el('button', 'ex' + (n ? '' : ' zero'), null, { type: 'button', 'aria-pressed': String((cpExt || null) === key) }); const [nmPart, exPart] = String(label).split(' · '); const tt = el('span', 'ex-t'); tt.append(el('b', null, nmPart)); if (exPart) tt.append(el('small', null, 'داخلی ' + toFa(exPart))); b.append(tt, el('span', 'ex-n', fa.format(n))); b.onclick = () => { cpExt = key; cpSel.clear(); renderCalls(); if (key && /^\d+$/.test(key) && !cpSearched[cpKey()] && !cpAllLoaded()) setTimeout(cpSearch, 60); }; return b; };
   ech.append(mkE(null, 'همه', totalAll));
   [...knownExts].filter((e) => e !== '—').sort((a, b) => (rangeExts[b] || 0) - (rangeExts[a] || 0) || Number(a) - Number(b)).forEach((e) => ech.append(mkE(e, nm(e).replace(/^داخلی\s*/, 'داخلی ') + (nm(e).includes(e) ? '' : ' · ' + e), rangeExts[e] || 0)));
   if (rangeExts['—']) ech.append(mkE('—', 'نامشخص', rangeExts['—']));
