@@ -802,10 +802,13 @@ const CP_GROUPS = [['mobile', 'شماره‌های شخصی', 'mobile'], ['landl
 const CP_ERR = { not_monitoring: 'صفحه‌ی «ضبط مکالمات» پنل باز نشد.', no_table: 'جدول «ضبط مکالمات» در پاسخ پنل پیدا نشد (شاید نشست پنل منقضی شده؛ یک بار وارد پنل شوید).', unknown: 'نسخه‌ی افزونه هنوز به‌روز نشده؛ در chrome://extensions دکمه‌ی ری‌لود افزونه را بزنید و دوباره امتحان کنید.', no_content: 'افزونه در تب پنل فعال نیست؛ تب پنل را یک بار رفرش کنید.', open_failed: 'باز کردن پنل تلفنی ممکن نشد (اتصال/گواهی را بررسی کنید).', exception: 'در جستجوی پنل خطایی رخ داد.' };
 const cpKey = () => cpFrom + '_' + cpTo + '_' + (cpExt && /^\d+$/.test(cpExt) ? cpExt : '');
 /** از افزونه می‌خواهیم بازه را در پنل تلفنی جستجو کند؛ نتیجه از طریق storage می‌آید و فهرست خودش تازه می‌شود. */
+let cpQueued = false;
+const cpAllLoaded = () => !!cpSearched[cpFrom + '_' + cpTo + '_'];
 async function cpSearch() {
-  if (cpSearching) return; const key = cpKey(); cpSearching = key; cpErr = null; renderCalls();
+  if (cpSearching) { cpQueued = true; return; } const key = cpKey(); cpSearching = key; cpErr = null; renderCalls();
   let r; try { r = await call('PANEL_SEARCH', { from: cpFrom, to: cpTo, ext: cpExt && /^\d+$/.test(cpExt) ? cpExt : '' }); } catch (e) { r = { ok: false, error: 'exception', detail: String(e && e.message || e) }; }
   cpSearching = null; if (r && r.ok) cpSearched[key] = { t: Date.now(), n: r.n }; else cpErr = { key, ...(r || { error: 'exception' }) };
+  if (cpQueued) { cpQueued = false; if (!cpSearched[cpKey()] && !(cpExt && cpAllLoaded())) { cpSearch(); return; } }
   if (tab === 'calls') renderCalls();
 }
 function cpSetRange(f, t, search = true) { if (f > t) [f, t] = [t, f]; cpFrom = f; cpTo = t; cpSel.clear(); cpErr = null; cpCal = null; renderCalls(); if (search && !cpSearched[cpKey()]) setTimeout(cpSearch, 60); }
@@ -881,7 +884,7 @@ async function renderCalls() {
   /* داخلی */
   v.append(secHead('user', 'کارشناس (داخلی)'));
   const ech = el('div', 'cp-exts'); const totalAll = Object.values(rangeExts).reduce((a, b) => a + b, 0);
-  const mkE = (key, label, n) => { const b = el('button', 'ex' + (n ? '' : ' zero'), null, { type: 'button', 'aria-pressed': String((cpExt || null) === key) }); b.append(el('span', 'ex-n', fa.format(n)), el('span', 'ex-t', label)); b.onclick = () => { cpExt = key; cpSel.clear(); renderCalls(); if (key && /^\d+$/.test(key) && !cpSearched[cpKey()]) setTimeout(cpSearch, 60); }; return b; };
+  const mkE = (key, label, n) => { const b = el('button', 'ex' + (n ? '' : ' zero'), null, { type: 'button', 'aria-pressed': String((cpExt || null) === key) }); b.append(el('span', 'ex-n', fa.format(n)), el('span', 'ex-t', label)); b.onclick = () => { cpExt = key; cpSel.clear(); renderCalls(); if (key && /^\d+$/.test(key) && !cpSearched[cpKey()] && !cpAllLoaded()) setTimeout(cpSearch, 60); }; return b; };
   ech.append(mkE(null, 'همه', totalAll));
   [...knownExts].filter((e) => e !== '—').sort((a, b) => (rangeExts[b] || 0) - (rangeExts[a] || 0) || Number(a) - Number(b)).forEach((e) => ech.append(mkE(e, nm(e).replace(/^داخلی\s*/, 'داخلی ') + (nm(e).includes(e) ? '' : ' · ' + e), rangeExts[e] || 0)));
   if (rangeExts['—']) ech.append(mkE('—', 'نامشخص', rangeExts['—']));
