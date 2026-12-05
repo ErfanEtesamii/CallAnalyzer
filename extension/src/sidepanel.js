@@ -937,7 +937,7 @@ async function renderCalls() {
       const dirB = chip('arrow', it.row.direction === 'in' ? 'ورودی' : 'خروجی', it.row.direction === 'in' ? 'in' : 'out'); top.insertBefore(dirB, top.firstChild.nextSibling);
       body.append(top, meta);
       const du = el('div', 'cc-du'); du.append(el('b', null, mmss(it.talk)), el('small', null, 'دقیقه'));
-      const bar2 = el('i', 'cc-bar'); bar2.style.setProperty('--w', Math.min(100, Math.round(it.talk / 6)) + '%'); du.append(bar2);
+      du.style.setProperty('--p', Math.min(100, Math.max(6, Math.round(it.talk / 6))) + '%');
       c.append(box, av, body, du);
       if (k2 === 'done') { c.disabled = false; c.classList.add('dis'); c.onclick = () => { chrome.storage.local.set({ focusUid: it.uid }).then(() => setTab('analysis')); }; c.removeAttribute('role'); }
       else if (!dis) c.onclick = () => { on ? cpSel.delete(it.uid) : cpSel.add(it.uid); c.classList.toggle('on', !on); c.setAttribute('aria-checked', String(!on)); upBar(); };
