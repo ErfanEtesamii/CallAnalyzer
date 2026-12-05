@@ -163,4 +163,4 @@ $('#alSave').onclick = saveAlert;
 $('#alTest').onclick = async () => { const o = $('#alMsg'); if (!(await saveAlert())) return; say(o, 'در حال ارسال…'); const r = await post('/api/v1/system/alert/test'); say(o, r.error ? r.error : '✓ پیام آزمایشی ارسال شد', !!r.error); };
 $('#keySave').onclick = async (e) => { const b = e.currentTarget, o = $('#keyMsg'), k = $('#keyNew').value.trim(); if (!k) { say(o, 'کلید را وارد کنید.', true); return; } b.disabled = true; say(o, 'در حال بررسی کلید…'); const r = await post('/api/v1/system/key', { key: k }); b.disabled = false; if (r.error) { say(o, r.error, true); return; } $('#keyNew').value = ''; paintServer(r.data); say(o, '✓ کلید جدید معتبر بود و جایگزین شد'); };
 
-loadServer();
+loadServer().then(() => { if (!$("#srvLock").hidden) return; ping(document.createElement("span")); });
