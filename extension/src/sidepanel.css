@@ -840,3 +840,21 @@ html,body{overflow-x:hidden}
 .q-err{margin:0;font-size:12px;line-height:1.8;padding:7px 10px;border-radius:11px;background:#fdf1f0;border:1px dashed #efc7c3;color:#7a2d29}
 .q-steps:empty{display:none}
 .q-act{display:flex;gap:8px}.q-act .btn{flex:1;justify-content:center}
+
+/* ===== صف: نسخه‌ی زیباتر ===== */
+.qcard{gap:12px;padding:14px 16px;border-radius:22px}
+.qcard.ok{background:linear-gradient(135deg,#f3fbf7,var(--surface) 55%)}
+.qcard.err{background:linear-gradient(135deg,#fff5f4,var(--surface) 55%)}
+.qcard.live{background:linear-gradient(135deg,#eefaf8,var(--surface) 55%)}
+.q-ic{width:44px;height:44px;border-radius:15px}.q-ic svg{width:21px;height:21px}
+.qcard.ok .q-ic{background:linear-gradient(135deg,#52c98f,#1b9a66);color:#fff;box-shadow:0 6px 14px -6px #1b8a5a}
+.qcard.err .q-ic{background:linear-gradient(135deg,#f08a82,#d9483f);color:#fff;box-shadow:0 6px 14px -6px #b83a35}
+.qcard.live .q-ic{background:linear-gradient(135deg,#37b9a7,#0f8a80);color:#fff;box-shadow:0 6px 14px -6px #0a6f63}
+.q-tt{display:flex;align-items:center;gap:8px}.q-tt>b{flex:1;font-size:15px}
+.q-pill{flex:none;font-size:11px;font-weight:800;padding:2px 10px;border-radius:999px;background:#eceff2;color:#58636f}
+.q-pill.ok{background:#dff3e8;color:#14774d}.q-pill.err{background:#fde0dd;color:#a82e2a}.q-pill.live{background:#d9f0ec;color:#0a6f63}
+.q-nm>b{font-size:14px}
+.qcard .btn.primary{box-shadow:0 8px 16px -8px rgba(10,111,99,.6)}
+.qcard:nth-child(2){animation-delay:.05s}.qcard:nth-child(3){animation-delay:.1s}.qcard:nth-child(4){animation-delay:.15s}
+.qcard .ec-meta .mc{background:rgba(0,0,0,.06)}
+.qcard.ok .ec-meta .mc{background:#e4f3ec}.qcard.err .ec-meta .mc{background:#fbe6e4}.qcard.live .ec-meta .mc{background:#dff2ef}

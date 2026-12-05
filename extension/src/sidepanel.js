@@ -474,6 +474,7 @@ async function renderQueue() {
     if (doneCount) { const b = el('button', 'btn sm'); b.append(icon('trash'), document.createTextNode(`پاک‌کردن تمام‌شده‌ها (${fa.format(doneCount)})`)); b.onclick = () => call('CLEAR_FINISHED').then(() => renderQueue()); bar.append(b); }
     v.append(bar);
   }
+  const jobWhen = (m) => { if (!m || !m.date) return ''; const d = new Date((m.date || '') + ' ' + (m.time || '')); if (isNaN(d)) return [m.date, m.time].filter(Boolean).join(' '); try { return new Intl.DateTimeFormat('fa-IR-u-ca-persian', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d); } catch { return m.date; } };
   const group = (title, arr, ic) => {
     if (!arr.length) return; v.append(secHead(ic || 'queue', title)); const l = el('div', 'fstack');
     arr.forEach(([uid, j]) => {
@@ -481,9 +482,10 @@ async function renderQueue() {
       const it = el('div', 'qcard ' + tone); const hd = el('div', 'q-h');
       const si = el('span', 'q-ic'); si.append(icon({ err: 'alert', ok: 'check', mute: 'x', live: 'clock' }[tone] || 'clock'));
       const nm = el('div', 'q-nm'); const mt = el('div', 'ec-meta');
-      mt.append(el('span', 'mc ltr', j.meta?.dst || uid)); if (j.meta?.extension) mt.append(el('span', 'mc who', 'داخلی ' + j.meta.extension)); if (j.meta?.date) mt.append(el('span', 'mc', j.meta.date + (j.meta.time ? ' · ' + j.meta.time : '')));
-      const stateText = { queued: 'در صف انتظار', downloading: 'در حال دانلود از پنل', uploading: 'در حال ارسال به سرور', processing: 'در حال پردازش', done: 'تحلیل انجام شد', error: 'ناموفق', cancelled: 'لغو شد' }[j.state] || j.state;
-      nm.append(el('b', null, stateText), mt); hd.append(si, nm); it.append(hd);
+      const sname = j.meta?.extension ? sellerName({ seller_ext: j.meta.extension }) : '';
+      mt.append(el('span', 'mc ltr', j.meta?.dst || uid)); const wh = jobWhen(j.meta); if (wh) mt.append(el('span', 'mc', wh));
+      const stateText = { queued: 'در صف انتظار', downloading: 'در حال دانلود', uploading: 'در حال ارسال', processing: 'در حال پردازش', done: 'موفق', error: 'ناموفق', cancelled: 'لغو شد' }[j.state] || j.state;
+      const tt = el('div', 'q-tt'); tt.append(el('b', null, sname || 'تماس'), el('span', 'q-pill ' + tone, stateText)); nm.append(tt, mt); hd.append(si, nm); it.append(hd);
       if (j.state === 'error' && j.error) { const er = String(j.error); it.append(el('p', 'q-err', er.length > 90 ? er.slice(0, 88) + '…' : er, { title: er })); }
       const g = el('div', 'q-steps'); it.append(g);
       if (live(j)) { const idx = { queued: -1, downloading: 0, uploading: 1, processing: { preprocessing: 2, transcribing: 3, analyzing: 4 }[j.serverStatus] ?? 2 }[j.state]; const st = el('div', 'steps', null, { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 5, 'aria-valuenow': Math.max(0, idx), 'aria-label': 'مرحله‌ی پردازش' }); STEPS.forEach((s, i) => { const d = el('div', i < idx ? 'on' : i === idx ? 'cur' : ''); d.append(el('i'), document.createTextNode(s)); st.append(d); }); g.append(st); }
