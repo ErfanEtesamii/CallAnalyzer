@@ -892,3 +892,13 @@ button.sd-row{cursor:pointer;transition:transform .15s}button.sd-row:hover{trans
 .sd-row.good .sd-v{background:#dff3e8;color:#14774d}.sd-row.bad .sd-v{background:#fde0dd;color:#a82e2a}
 .sd-go{flex:none;width:15px;height:15px;transform:rotate(90deg);color:var(--ink-3,#99a)}
 .sd-empty{margin:0;font-size:12.5px;color:var(--ink-3,#788);text-align:center;padding:8px}
+/* یک‌اندازه در همه‌ی صفحه‌ها */
+.stat{min-height:112px;padding:14px 6px 12px}
+.stat .sv{display:flex;align-items:center;justify-content:center;min-height:32px;font-size:25px;line-height:1.2;max-width:100%}
+.stat .sv.sm{font-family:var(--font-serif);font-size:16px;font-weight:700;padding-top:0;line-height:1.35;text-align:center}
+.stat small{font-size:11px;min-height:16px}
+.stats.n4 .stat small{font-size:11px}.stats.n4 .sv{font-size:23px}.stats.n4 .sv.sm{font-size:15px}
+.stat .heat{margin-top:3px}
+.stat{height:128px;min-height:128px;align-content:center;padding:10px 4px}
+.stat small{display:flex;align-items:center;justify-content:center;text-align:center;min-height:30px}
+.stats.n4 .stat{padding-inline:2px}

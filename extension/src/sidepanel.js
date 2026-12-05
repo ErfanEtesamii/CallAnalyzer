@@ -243,10 +243,11 @@ function renderAnalysis(a, audio) {
   const cs = r.customer_status || {};
   const heat = el('div', 'heat'); for (let i = 1; i <= 5; i++) heat.append(el('i', i <= (STAGE_HEAT[cs.stage] ?? 0) ? 'on' : ''));
   const objs = cs.objections || [];
+  const nbx = r.next_best_action || {};
   v.append(statBoard([
-    { key: 's', label: 'وضعیت مشتری', value: STAGE[cs.stage] || cs.stage || '—', icon: 'flag', tone: 'amber', cls: 'sm', extra: heat },
-    { key: 'i', label: objs.length ? fa.format(objs.length) + ' اعتراض' : 'علاقه‌مندی', value: fa.format(cs.interest_level ?? 0) + ' از ۱۰', icon: 'bolt', tone: 'rose', detail: objs.length ? () => sdList(objs.map((o) => [txt(o.type) + (o.quote ? ' — «' + txt(o.quote) + '»' : ''), o.handled === false ? 'بی‌پاسخ' : 'پاسخ داده شد', o.handled === false ? 'bad' : 'good'])) : null },
-    { key: 'p', label: a.percentile != null ? 'نسبت به قبل' : 'نسبت به قبل (داده‌ی کم)', value: a.percentile != null ? 'بهتر از ' + fa.format(Math.round(a.percentile)) + '٪' : '—', icon: 'trend', tone: 'violet', cls: 'sm' },
+    { key: 's', label: 'وضعیت مشتری', value: STAGE[cs.stage] || cs.stage || '—', icon: 'flag', tone: 'amber', cls: 'sm', extra: heat, detail: () => sdList([['وضعیت', STAGE[cs.stage] || cs.stage || '—', ''], ['میزان گرمی', fa.format(STAGE_HEAT[cs.stage] ?? 0) + ' از ۵', (STAGE_HEAT[cs.stage] ?? 0) >= 4 ? 'good' : (STAGE_HEAT[cs.stage] ?? 0) <= 1 ? 'bad' : ''], ['قدم بعدی', txt(nbx.recommendation) || '—', ''], ['زمان پیگیری', txt(nbx.suggested_followup) || '—', '']]) },
+    { key: 'i', label: objs.length ? fa.format(objs.length) + ' اعتراض' : 'علاقه‌مندی', value: fa.format(cs.interest_level ?? 0) + ' از ۱۰', icon: 'bolt', tone: 'rose', cls: 'sm', detail: () => sdList(objs.length ? objs.map((o) => [txt(o.type) + (o.quote ? ' — «' + txt(o.quote) + '»' : ''), o.handled === false ? 'بی‌پاسخ' : 'پاسخ داده شد', o.handled === false ? 'bad' : 'good']) : [['علاقه‌مندی مشتری', fa.format(cs.interest_level ?? 0) + ' از ۱۰', ''], ['اعتراض', 'ندارد', 'good']]) },
+    { key: 'p', label: 'نسبت به قبل', value: a.percentile != null ? 'بهتر از ' + fa.format(Math.round(a.percentile)) + '٪' : '—', icon: 'trend', tone: 'violet', cls: 'sm', detail: () => sdList([['امتیاز این تماس', a.overall_score != null ? fa.format(Math.round(a.overall_score)) : '—', ''], ['جایگاه نسبت به تماس‌های همین فروشنده', a.percentile != null ? 'بهتر از ' + fa.format(Math.round(a.percentile)) + '٪' : 'داده‌ی کافی نیست', a.percentile >= 60 ? 'good' : a.percentile != null && a.percentile < 40 ? 'bad' : '']]) },
   ]));
 
   /* قدم بعدی */
