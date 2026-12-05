@@ -632,8 +632,13 @@ async function renderAttention() {
   };
   if (F.length) { v.append(secHead('bell', 'پیگیری‌های باز')); const l = el('div', 'fstack'); F.forEach((a) => l.append(card(a, 'followup', [['when', a.when ? 'زمان: ' + a.when : ''], ['what', a.what]]))); v.append(l); }
   if (O.length) { v.append(secHead('flag', 'اعتراض‌های بی‌پاسخ')); const l = el('div', 'fstack'); O.forEach((a) => l.append(card(a, a.kind, [['q', a.quote ? '«' + a.quote + '»' : ''], ['what', (a.type ? 'نوع: ' + a.type : '') + (a.timestamp ? ' · دقیقه ' + a.timestamp : '')]]))); v.append(l); }
-  const row = (a, tag) => { const b = el('button', 'item'); b.append(a.grade ? el('span', 'mini s-' + a.grade, a.grade) : el('span', 'mini none', '!')); const g = el('div', 'grow'); g.append(el('span', 'nm', sellerName(a))); const sb = el('span', 'sb'); sb.append(el('span', 'ltr', a.dst_masked || ''), document.createTextNode('  ' + dateFa(a.call_datetime))); g.append(sb, el('span', 'chip warm', tag)); b.append(g, el('span', 'num', a.overall_score != null ? fa.format(Math.round(a.overall_score)) : '—')); b.onclick = () => open(a); return b; };
-  if (low.length) { v.append(secHead('trend', 'تماس‌های با امتیاز پایین')); const l = el('div', 'list'); low.forEach((a) => l.append(row(a, 'نیاز به کوچینگ'))); v.append(l); }
+  const row = (a, tag) => { const c = el('button', 'lowcard'); const sc = Math.round(a.overall_score), tone = sc < 35 ? 'r' : 'o';
+    const ring = el('span', 'lc-sc ' + tone); ring.style.setProperty('--p', Math.max(4, sc) + '%'); const n = el('b', null, fa.format(sc)); ring.append(n);
+    const info = el('div', 'lc-in'); const top = el('div', 'lc-top'); top.append(el('b', null, sellerName(a)), a.grade ? el('span', 'mini s-' + a.grade, a.grade) : '');
+    const mt = el('div', 'ec-meta'); mt.append(el('span', 'mc ltr', a.dst_masked || ''), el('span', 'mc', dateFa(a.call_datetime)));
+    const tg = el('span', 'lc-tag'); tg.append(icon('bulb'), document.createTextNode(tag)); info.append(top, mt, tg);
+    c.append(ring, info, icon('chevron', 'lc-go')); c.onclick = () => open(a); return c; };
+  if (low.length) { v.append(secHead('trend', 'تماس‌های با امتیاز پایین')); const l = el('div', 'fstack'); low.forEach((a) => l.append(row(a, 'نیاز به کوچینگ'))); v.append(l); }
   if (fails.length) { v.append(secHead('alert', 'پردازش ناموفق')); const l = el('div', 'fstack'); fails.forEach((a) => {
     const i = errInfo(a.error_code, a.error_message), c = el('div', 'fcard errc'); const top = el('div', 'fc-h'); const ic = el('span', 'ec-ic'); ic.append(icon(i.ic));
     const nm = el('div', 'fc-nm'); nm.append(el('b', null, i.t)); const mt = el('div', 'ec-meta'); mt.append(el('span', 'mc who', who(a)), el('span', 'mc ltr', a.dst_masked || ''), el('span', 'mc', dateFa(a.call_datetime))); nm.append(mt);

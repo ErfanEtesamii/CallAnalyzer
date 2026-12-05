@@ -776,3 +776,16 @@ html,body{overflow-x:hidden}
 @media (max-width:370px){.att-tile small{font-size:9.5px}.att-hero{padding:13px}}
 @media (prefers-reduced-motion:reduce){.att-hero .ah-ic{animation:none!important}}
 .ec-meta .mc.late{background:#fdf1dc;color:#8a5a0f;font-weight:700}
+
+/* کارت تماس ضعیف */
+.lowcard{display:flex;align-items:center;gap:13px;width:100%;text-align:start;font:inherit;color:inherit;cursor:pointer;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:12px 14px;box-shadow:var(--shadow-1);transition:transform .15s,box-shadow .15s;animation:rise .35s ease both}
+.lowcard:hover{transform:translateY(-2px);box-shadow:var(--shadow-2,0 10px 24px -12px rgba(0,0,0,.25))}
+.lc-sc{--c:#e0a23a;flex:none;display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:conic-gradient(var(--c) var(--p),rgba(0,0,0,.08) 0)}
+.lc-sc.r{--c:#cc3e39}
+.lc-sc b{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--surface);font-family:var(--font-serif);font-size:19px;font-variant-numeric:tabular-nums}
+.lc-in{flex:1;min-width:0;display:grid;gap:6px}
+.lc-top{display:flex;align-items:center;gap:8px}.lc-top>b{font-size:14.5px;flex:1}
+.lc-top .mini{width:26px;height:26px;font-size:13px}
+.lc-tag{display:inline-flex;align-items:center;gap:5px;justify-self:start;font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:#fdf1dc;color:#8a5a0f}
+.lc-tag svg{width:13px;height:13px}
+.lc-go{flex:none;width:18px;height:18px;color:var(--ink-3,#99a);transform:rotate(90deg)}
