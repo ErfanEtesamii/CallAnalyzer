@@ -1,6 +1,13 @@
 ﻿
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
+$ErrLog = Join-Path $env:TEMP 'ca-setup-error.log'
+function Show-Fatal($e) {
+  try { [IO.File]::WriteAllText($ErrLog, (($e | Out-String)), (New-Object Text.UTF8Encoding($true))) } catch { }
+  [void][System.Windows.Forms.MessageBox]::Show("نصب‌کننده با خطا مواجه شد.`n`n" + ($e.Exception.Message) + "`n`nجزئیات: $ErrLog", 'نصب تحلیل تماس', 'OK', 'Error', 'Button1', 'RtlReading, RightAlign')
+}
+trap { Show-Fatal $_; exit 1 }
+$ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Root = Join-Path $env:LOCALAPPDATA 'CallAnalyzer'; $Ext = Join-Path $Root 'ext'
 $font = 'Tahoma'
@@ -32,18 +39,20 @@ $lk.LinkColor = [Drawing.Color]::FromArgb(110, 118, 135); $lk.LinkBehavior = 'Ho
 $lk.Add_LinkClicked({ Start-Process 'https://www.linkedin.com/in/erfanetesamii/' }); $f.Controls.Add($lk)
 
 $script:done = $false
-$btn.Add_Click({
+$btn.Add_Click({ try {
   if ($script:done) { $f.Close(); return }
   $btn.Enabled = $false; $bar.Visible = $true; $status.Text = 'در حال نصب… (حدود یک دقیقه)'
-  $out = Join-Path $env:TEMP 'ca-install.out'
-  $p = Start-Process powershell.exe -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $Here 'install.ps1') + '"')
-  # در PowerShell 5.1 بدون گرفتن Handle، ExitCode بعد از خروج خالی ($null) می‌ماند و نصب موفق هم «ناموفق» نشان داده می‌شد.
-  $null = $p.Handle
+  $out = Join-Path $env:TEMP 'ca-install.out'; $errf = Join-Path $env:TEMP 'ca-install.err'
+  $p = Start-Process powershell.exe -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError $errf -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $Here 'install.ps1') + '"')
   while (-not $p.HasExited) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 80 }
-  $bar.Visible = $false
-  if ($p.ExitCode -ne 0 -or -not (Test-Path (Join-Path $Ext 'manifest.json'))) {
+  $p.WaitForExit(); $bar.Visible = $false
+  if (($null -ne $p.ExitCode -and $p.ExitCode -ne 0) -or -not (Test-Path (Join-Path $Ext 'manifest.json'))) {
     $status.ForeColor = [Drawing.Color]::FromArgb(184, 58, 53)
-    $status.Text = "نصب کامل نشد. احتمالاً این کامپیوتر به سرور (192.168.10.5) دسترسی ندارد.`nلاگ: $Root\sync.log"
+    $why = ''
+    foreach ($fl in $errf, $out) { if (-not $why) { try { $why = ((Get-Content $fl -Tail 4 -Encoding UTF8 -ErrorAction Stop) -join "`n").Trim() } catch { } } }
+    if ($why.Length -gt 380) { $why = $why.Substring($why.Length - 380) }
+    $status.Text = "نصب کامل نشد.`n" + $why + "`nجزئیات: $errf"
+    $status.Font = New-Object Drawing.Font($font, 9)
     $btn.Text = 'تلاش دوباره'; $btn.Enabled = $true; return
   }
   try { Set-Clipboard -Value $Ext } catch { }
@@ -53,5 +62,5 @@ $btn.Add_Click({
   $status.ForeColor = [Drawing.Color]::FromArgb(15, 138, 125)
   $status.Text = "نصب انجام شد ✓ (مسیر افزونه کپی شده است)`nدر صفحه‌ی بازشده‌ی Chrome دکمه‌ی «Load unpacked» را بزنید، Ctrl+V کنید و Select Folder."
   $script:done = $true; $btn.Text = 'بستن'; $btn.Enabled = $true
-})
+} catch { $bar.Visible = $false; $btn.Enabled = $true; Show-Fatal $_ } })
 [void]$f.ShowDialog()
