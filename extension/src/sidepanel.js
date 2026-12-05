@@ -687,17 +687,20 @@ function drawWallet(d) {
   const box = $('#wallet'); lastCredit = d;
   const w = d && d.wallet, rem = w ? w.balance_usd : d && d.estimated_remaining;
   if (!d || (rem == null && !d.blocked)) { box.hidden = true; return; }
-  const tone = d.blocked ? 'bad' : rem < 0.5 ? 'warn' : 'ok';
+  const unl = !!(w && w.limit_usd >= 1e6); // کلید بدون سقف: عدد موجودی بی‌معناست
+  const tone = d.blocked ? 'bad' : !unl && rem < 0.5 ? 'warn' : 'ok';
   box.hidden = false; box.className = 'wallet ' + tone + (walletOpen ? ' open' : '');
   const money2 = (x) => '$' + fa.format(Math.round(x * 100) / 100);
-  const pct = w && w.limit_usd ? Math.max(0, rem) / w.limit_usd : 1;
-  const head = el('button', 'wl-head', null, { 'aria-expanded': String(walletOpen), 'aria-controls': 'wl-body' });
+  const pct = w && w.limit_usd && !unl ? Math.max(0, rem) / w.limit_usd : 1;
+  const head = el('div', 'wl-head', null, { role: 'button', tabindex: '0', 'aria-expanded': String(walletOpen), 'aria-controls': 'wl-body' });
   const gauge = el('span', 'wl-gauge'); gauge.append(ring(pct, tone)); const gi = el('span', 'gi'); gi.append(icon('wallet')); gauge.append(gi);
-  const tx = el('span', 'wl-tx'); tx.append(el('small', null, 'حساب API'), ltr(money(Math.max(0, rem == null ? 0 : rem)), 'wl-amt'));
-  const side = el('span', 'wl-side'); side.append(el('span', 'wl-pill', d.blocked ? 'تمام شد' : tone === 'warn' ? 'رو به اتمام' : 'کافی'), el('span', 'wl-more', walletOpen ? 'بستن جزئیات' : 'جزئیات'));
-  head.append(gauge, tx, side, icon('chevron', 'chev'));
+  const tx = el('span', 'wl-tx'); tx.append(el('small', null, 'حساب API'), unl ? el('b', 'wl-amt wl-unl', 'نامحدود') : ltr(money(Math.max(0, rem == null ? 0 : rem)), 'wl-amt'));
+  const side = el('span', 'wl-side'); side.append(el('span', 'wl-pill', d.blocked ? 'تمام شد' : tone === 'warn' ? 'رو به اتمام' : unl ? 'بدون سقف' : 'کافی'), el('span', 'wl-more', walletOpen ? 'بستن جزئیات' : 'جزئیات'));
+  const rf = el('button', 'wl-refresh', null, { type: 'button', title: 'دریافت دوباره‌ی موجودی', 'aria-label': 'به‌روزرسانی موجودی' }); rf.append(icon('refresh'));
+  rf.onclick = async (e) => { e.stopPropagation(); rf.classList.add('spin'); rf.disabled = true; const cr = await api('/api/v1/credit?fresh=1'); if (cr.error) { rf.classList.remove('spin'); rf.disabled = false; toast(cr.error); return; } drawWallet(cr.data || null); toast('موجودی به‌روز شد'); };
+  head.append(gauge, tx, side, rf, icon('chevron', 'chev'));
   const body = el('div', 'wl-body', null, { id: 'wl-body' });
-  if (w && w.limit_usd) {
+  if (w && w.limit_usd && !unl) {
     const used = Math.min(100, Math.max(0, w.used_usd / w.limit_usd * 100));
     const bar = el('div', 'wl-bar'), fill = el('i'); fill.style.width = used + '%'; bar.append(fill);
     const cap = el('div', 'wl-cap'); const l = el('span'); l.append(document.createTextNode(fa.format(Math.round(used)) + '٪ مصرف‌شده'));
@@ -708,14 +711,13 @@ function drawWallet(d) {
   if (w) stat('analysis', 'کل مصرف‌شده', money(w.used_usd));
   stat('calendar', 'مصرف امروز', money(d.spent_today)); stat('history', '۳۰ روز اخیر', money(d.spent_30d));
   const rc = d.real_cost_per_call, per = rc ? rc.avg : 0.01;
-  if (rc) stat('trend', 'هزینه‌ی واقعی هر تماس', money(rc.avg));
-  if (rem != null && !d.blocked) stat('phone', 'حدود تماس باقی‌مانده', '≈ ' + fa.format(Math.floor(rem / per)), 'hl');
+  if (rc) stat('trend', 'هر تماس', money(rc.avg));
+  if (rem != null && !d.blocked && !unl) stat('phone', 'حدود تماس باقی‌مانده', '≈ ' + fa.format(Math.floor(rem / per)), 'hl');
   body.append(grid);
-  const note = el('div', 'wl-note'); note.append(icon(d.blocked ? 'alert' : 'bulb'), el('span', null, d.blocked ? 'اعتبار تمام شده است. حساب را شارژ کنید، سپس روی تحلیل‌های ناموفق «تحلیل مجدد» بزنید.' : (rc ? 'هزینه‌ی هر تماس از افت واقعی موجودی (میانگین ' + fa.format(rc.n) + ' تماس) حساب شده است.' : 'هنوز هزینه‌ی واقعی اندازه‌گیری نشده؛ تعداد تماس با فرض یک سنت حساب شده است. بعد از چند تحلیل، عدد واقعی می‌آید.'))); body.append(note);
+  const note = el('div', 'wl-note'); note.append(icon(d.blocked ? 'alert' : unl ? 'wallet' : 'bulb'), el('span', null, unl ? 'این کلید سقف ندارد و هزینه‌ها از کیف پول حساب کسر می‌شود؛ موجودی کیف پول از اینجا دیده نمی‌شود.' : d.blocked ? 'اعتبار تمام شده است. حساب را شارژ کنید، سپس روی تحلیل‌های ناموفق «تحلیل مجدد» بزنید.' : (rc ? 'هزینه‌ی هر تماس از افت واقعی موجودی (میانگین ' + fa.format(rc.n) + ' تماس) حساب شده است.' : 'هنوز هزینه‌ی واقعی اندازه‌گیری نشده؛ تعداد تماس با فرض یک سنت حساب شده است. بعد از چند تحلیل، عدد واقعی می‌آید.'))); body.append(note);
+  head.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); head.click(); } };
   head.onclick = () => { walletOpen = !walletOpen; box.classList.toggle('open', walletOpen); head.setAttribute('aria-expanded', String(walletOpen)); head.querySelector('.wl-more').textContent = walletOpen ? 'بستن جزئیات' : 'جزئیات'; chrome.storage.local.set({ walletOpen }); };
-  const rf = el('button', 'wl-refresh', null, { title: 'دریافت دوباره‌ی موجودی', 'aria-label': 'به‌روزرسانی موجودی' }); rf.append(icon('refresh'));
-  rf.onclick = async (e) => { e.stopPropagation(); rf.classList.add('spin'); rf.disabled = true; const cr = await api('/api/v1/credit?fresh=1'); rf.classList.remove('spin'); rf.disabled = false; if (cr.error) { toast(cr.error); return; } drawWallet(cr.data || null); toast('موجودی به‌روز شد'); };
-  box.replaceChildren(head, body, rf);
+  box.replaceChildren(head, body);
 }
 async function refreshConn() {
   const r = await api('/health'); const c = $('#conn');

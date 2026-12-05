@@ -739,8 +739,15 @@ html,body{overflow-x:hidden}
 .fcard.errc .btns{display:grid;grid-template-columns:1.4fr 1fr;gap:8px}
 .fcard.errc .btn{justify-content:center;white-space:nowrap}
 .wallet{position:relative}
-.wl-refresh{position:absolute;inset-inline-start:10px;top:10px;z-index:3;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.16);color:inherit;cursor:pointer;backdrop-filter:blur(6px);transition:background .2s,transform .2s}
+.wl-refresh{flex:none;display:grid;place-items:center;width:30px;height:30px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.14);color:var(--hero-text,#fff);cursor:pointer;transition:background .2s,transform .2s}
 .wl-refresh:hover{background:rgba(255,255,255,.28)}.wl-refresh svg{width:15px;height:15px}
 .wl-refresh.spin svg{animation:wlspin .8s linear infinite}
 @keyframes wlspin{to{transform:rotate(360deg)}}
-.wl-head{padding-inline-start:46px}
+
+.wl-head{display:flex;align-items:center;gap:10px;cursor:pointer}
+.wl-head .wl-tx{flex:1;min-width:0}
+.wl-head .wl-refresh,.wl-head .chev{align-self:center}
+.wl-head .chev{flex:none}
+.wl-amt.wl-unl{font-size:15px;letter-spacing:0}
+.wl-refresh:active{transform:scale(.92)}
+.wl-note{line-height:1.9}

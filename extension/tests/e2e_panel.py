@@ -39,7 +39,7 @@ with sync_playwright() as p:
     pg.goto(URL); pg.wait_for_selector("#wallet:not([hidden])", timeout=8000)
     pg.locator("#wallet").click(); pg.wait_for_timeout(300)
     wt = pg.inner_text("#wallet")
-    check("wallet: real cost shown", "هزینه‌ی واقعی" in wt)
+    check("wallet: real cost shown", "هر تماس" in wt)
     check("wallet: remaining uses real cost", "۷۳۷" in wt)
 
     pg.locator(".wl-refresh").click(); pg.wait_for_timeout(400)
