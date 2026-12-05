@@ -1094,3 +1094,21 @@ html{scroll-padding-bottom:96px}
 @media (prefers-reduced-motion:reduce){.cp-dot{animation:none}}
 
 .cp-day{grid-template-columns:minmax(0,1fr)!important;flex-direction:column}.cp-badge{white-space:nowrap}.cp-day>*{min-width:0}
+
+/* ---- بازه‌ی زمانی: مینیمال و جمع‌وجور ---- */
+.cp-day{background:var(--surface)!important;color:var(--text)!important;border:1px solid var(--border);box-shadow:var(--shadow-1)!important;padding:10px 12px!important;gap:8px!important;border-radius:22px!important}
+.cp-day::before,.cp-day::after{display:none!important}
+.cp-flds{grid-template-columns:1fr auto 1fr auto!important;gap:6px!important;padding:0!important;background:none!important;border:0!important;backdrop-filter:none!important}
+.cp-fld{display:flex!important;align-items:baseline;justify-content:space-between;gap:6px;padding:7px 10px!important;border-radius:14px!important;background:var(--surface-2)!important;color:var(--text)!important;border:1.5px solid transparent!important}
+.cp-fld small{font-size:11px;font-weight:700;color:var(--text-3)!important;opacity:1}
+.cp-fld b{font-size:13.5px!important;letter-spacing:0!important;color:var(--text)}
+.cp-fld:hover{background:var(--brand-50)!important}
+.cp-fld.on{background:var(--brand-50)!important;border-color:var(--brand-500)!important;box-shadow:none!important}.cp-fld.on b{color:var(--brand-700)}
+.cp-arr{color:var(--text-3)!important}.cp-arr svg{width:16px!important;height:16px!important}
+.cp-badge{background:var(--brand-600)!important;color:#fff!important;box-shadow:none!important;font-size:11.5px!important;padding:5px 10px!important}
+.cp-state{justify-self:start;padding:0!important;background:none!important;border:0!important;color:var(--text-2)!important;font-size:12px!important}
+.cp-state.busy{color:var(--brand-700)!important}
+.cp-dot{width:7px!important;height:7px!important}
+.cp-presets{margin-top:8px!important;gap:5px!important}.cp-presets .fchip{min-height:32px!important;font-size:12px!important;box-shadow:none!important;border-radius:12px!important}
+.cp-search{margin-top:8px!important}.cp-search .btn{min-height:40px!important;font-size:13px!important;border-radius:14px!important}
+[data-theme=dark] .cp-day{background:var(--surface)!important}

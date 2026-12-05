@@ -870,9 +870,9 @@ async function renderCalls() {
   const open = (f) => { const k = f === 'to' ? cpTo : cpFrom, p = C.jparts(k); cpCal = cpCal && cpCal.f === f ? null : { y: p.y, m: p.m, a: cpFrom, b: cpTo, f }; renderCalls(); };
   const fld = (f, lab, key) => { const b = el('button', 'cp-fld' + (cpCal && cpCal.f === f ? ' on' : ''), null, { type: 'button', 'aria-expanded': String(!!cpCal) }); b.append(el('small', null, lab), el('b', null, jNum(key))); b.onclick = () => open(f); return b; };
   const row = el('div', 'cp-flds'); const arr = el('span', 'cp-arr'); arr.append(icon('arrow'));
-  row.append(fld('from', 'از', cpFrom), arr, fld('to', 'تا', cpTo));
+  row.append(fld('from', 'از', cpFrom), arr, fld('to', 'تا', cpTo), el('span', 'cp-badge', toFa(dayDiff(cpFrom, cpTo)) + ' روز'));
   const st2 = el('div', 'cp-state' + (busy ? ' busy' : '')); if (busy) st2.append(el('i', 'cp-dot')); st2.append(document.createTextNode(sub));
-  hero.append(top, row, el('p', 'cp-range', `${jFull(cpFrom)} تا ${jFull(cpTo)}`), st2); v.append(hero);
+  row.title = `${jFull(cpFrom)} تا ${jFull(cpTo)}`; hero.append(row, st2); v.append(hero);
   if (cpCal) v.append(cpCalendar(today));
   const pre = el('div', 'cp-presets');
   cpPresets(today).forEach(([t, f, e]) => { const b = el('button', 'fchip', t, { type: 'button', 'aria-pressed': String(cpFrom === f && cpTo === e) }); b.onclick = () => cpSetRange(f, e); pre.append(b); });

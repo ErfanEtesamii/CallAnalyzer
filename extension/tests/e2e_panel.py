@@ -89,7 +89,7 @@ with sync_playwright() as p:
     pg.locator(".jc-ft .btn.primary").click(); pg.wait_for_timeout(500)
     posts = pg.evaluate("window.__posts||[]")
     check("calls: range search sent to panel", any(x[0] == "PANEL_SEARCH" and x[1] and x[2] for x in posts))
-    check("calls: range label has 'تا'", " تا " in pg.inner_text(".cp-range"))
+    check("calls: range label has 'تا'", " تا " in (pg.get_attribute(".cp-flds", "title") or ""))
     check("no page errors", not errs)
     b.close()
 sys.exit(1 if fails else 0)
