@@ -241,13 +241,13 @@ function renderAnalysis(a, audio) {
   (r.warnings || []).forEach((w) => { const al = el('div', 'alert'); al.append(icon('alert'), el('span', null, txt(w))); v.append(al); });
 
   const cs = r.customer_status || {};
-  const tiles = el('div', 'tiles');
-  const t1 = el('div', 'tile'); t1.append(el('small', null, 'وضعیت مشتری'), el('b', null, STAGE[cs.stage] || cs.stage || '—'));
-  const heat = el('div', 'heat'); for (let i = 1; i <= 5; i++) heat.append(el('i', i <= (STAGE_HEAT[cs.stage] ?? 0) ? 'on' : '')); t1.append(heat);
-  const t2 = el('div', 'tile'); t2.append(el('small', null, 'علاقه‌مندی'), el('b', null, fa.format(cs.interest_level ?? 0) + ' از ۱۰'), el('span', 'sub', (cs.objections || []).length ? fa.format(cs.objections.length) + ' اعتراض' : 'بدون اعتراض'));
-  const t3 = el('div', 'tile'); t3.append(el('small', null, 'نسبت به قبل'));
-  if (a.percentile != null) t3.append(el('b', null, 'بهتر از ' + fa.format(Math.round(a.percentile)) + '٪'), el('span', 'sub', 'تماس‌های همین فروشنده')); else t3.append(el('b', null, '—'), el('span', 'sub', 'داده‌ی کافی نیست'));
-  tiles.append(t1, t2, t3); v.append(tiles);
+  const heat = el('div', 'heat'); for (let i = 1; i <= 5; i++) heat.append(el('i', i <= (STAGE_HEAT[cs.stage] ?? 0) ? 'on' : ''));
+  const objs = cs.objections || [];
+  v.append(statBoard([
+    { key: 's', label: 'وضعیت مشتری', value: STAGE[cs.stage] || cs.stage || '—', icon: 'flag', tone: 'amber', cls: 'sm', extra: heat },
+    { key: 'i', label: objs.length ? fa.format(objs.length) + ' اعتراض' : 'علاقه‌مندی', value: fa.format(cs.interest_level ?? 0) + ' از ۱۰', icon: 'bolt', tone: 'rose', detail: objs.length ? () => sdList(objs.map((o) => [txt(o.type) + (o.quote ? ' — «' + txt(o.quote) + '»' : ''), o.handled === false ? 'بی‌پاسخ' : 'پاسخ داده شد', o.handled === false ? 'bad' : 'good'])) : null },
+    { key: 'p', label: a.percentile != null ? 'نسبت به قبل' : 'نسبت به قبل (داده‌ی کم)', value: a.percentile != null ? 'بهتر از ' + fa.format(Math.round(a.percentile)) + '٪' : '—', icon: 'trend', tone: 'violet', cls: 'sm' },
+  ]));
 
   /* قدم بعدی */
   const nb = r.next_best_action || {};
@@ -459,6 +459,7 @@ async function load(uid, silent) {
 const jobSub = (m) => (m ? ((m.extension && (SELLERS[m.extension] || 'داخلی ' + m.extension)) || '') + (m.date ? ' · ' + m.date + (m.time ? ' ' + m.time : '') : '') : '');
 
 /* ---------- صف ---------- */
+let qFilter = null;
 async function renderQueue() {
   const v = $('#view'); v.replaceChildren(); const { jobs } = await call('GET_JOBS');
   const items = Object.entries(jobs || {}).sort((a, b) => b[1].updatedAt - a[1].updatedAt);
@@ -467,7 +468,7 @@ async function renderQueue() {
   if (!items.length) { v.append(empty('queue', 'صف خالی است', 'در صفحه‌ی مکالمات پنل، چند تماس را انتخاب کنید و «تحلیل» را بزنید.')); return; }
   const errCount = items.filter(([, j]) => j.state === 'error').length, doneCount = items.filter(([, j]) => j.state === 'done' || j.state === 'cancelled').length;
   const nLive = items.filter(([, j]) => live(j)).length, nDone = items.filter(([, j]) => j.state === 'done').length;
-  const hero = el('div', 'q-sum'); [['در حال انجام', nLive, 'clock', 'teal'], ['موفق', nDone, 'check', 'green'], ['خطا', errCount, 'alert', 'red']].forEach(([k, x, ic, tone]) => { const t = el('div', 'q-tile ' + tone + (x ? ' has' : '')); const i = el('span', 'ti'); i.append(icon(ic)); t.append(i, el('b', null, fa.format(x)), el('small', null, k)); hero.append(t); }); v.append(hero);
+  v.append(statBoard([{ key: 'live', label: 'در حال انجام', value: fa.format(nLive), n: nLive, icon: 'clock', tone: 'teal' }, { key: 'ok', label: 'موفق', value: fa.format(nDone), n: nDone, icon: 'check', tone: 'green' }, { key: 'err', label: 'خطا', value: fa.format(errCount), n: errCount, icon: 'alert', tone: 'red' }], { active: qFilter, onPick: (k) => { qFilter = k; renderQueue(); } }));
   if (errCount || doneCount) {
     const bar = el('div', 'q-bar');
     if (errCount) { const b = el('button', 'btn sm primary'); b.append(icon('refresh'), document.createTextNode(`تلاش مجدد خطاها (${fa.format(errCount)})`)); b.onclick = () => call('RETRY_ALL').then(() => toast('خطاها دوباره به صف رفتند')); bar.append(b); }
@@ -497,8 +498,11 @@ async function renderQueue() {
       l.append(it);
     }); v.append(l);
   };
-  group('در حال انجام', items.filter(([, j]) => live(j)), 'clock');
-  group('تمام‌شده و خطادار', items.filter(([, j]) => !live(j)), 'history');
+  const pass = ([, j]) => !qFilter || (qFilter === 'live' ? live(j) : qFilter === 'ok' ? j.state === 'done' : j.state === 'error');
+  const shownQ = items.filter(pass);
+  if (qFilter && !shownQ.length) v.append(empty('queue', 'موردی نیست', 'در این دسته تماسی وجود ندارد. برای دیدن همه، دوباره روی همان کاشی بزنید.'));
+  group('در حال انجام', shownQ.filter(([, j]) => live(j)), 'clock');
+  group(qFilter === 'ok' ? 'موفق' : qFilter === 'err' ? 'خطادار' : 'تمام‌شده و خطادار', shownQ.filter(([, j]) => !live(j)), 'history');
 }
 function updateBadge(n) { const b = document.querySelector('#tab-queue .badge'); if (b) { b.hidden = !n; b.textContent = fa.format(n); } }
 
@@ -516,9 +520,14 @@ async function renderHistory() {
   const holder = el('div'); let shown = all; let selMode = false; const picked = new Map();
   const scored = all.filter((a) => a.overall_score != null);
   const avg = scored.length ? scored.reduce((m, a) => m + a.overall_score, 0) / scored.length : null;
-  const sum = el('div', 'tiles');
-  [['تماس تحلیل‌شده', fa.format(all.length)], ['میانگین امتیاز', avg == null ? '—' : fa.format(Math.round(avg))], ['بهترین امتیاز', scored.length ? fa.format(Math.round(Math.max(...scored.map((a) => a.overall_score)))) : '—']]
-    .forEach(([k, v]) => { const t = el('div', 'tile'); t.append(el('small', null, k), el('b', 'big', v)); sum.append(t); });
+  const bySel = {}; scored.forEach((a) => { const k = sellerName(a); (bySel[k] = bySel[k] || []).push(a.overall_score); });
+  const openCall = (a) => () => { chrome.storage.local.set({ focusUid: a.unique_id }); setTab('analysis'); };
+  const best = scored.slice().sort((x, y) => y.overall_score - x.overall_score);
+  const sum = statBoard([
+    { key: 'n', label: 'تماس تحلیل‌شده', value: fa.format(all.length), icon: 'analysis', tone: 'teal', detail: () => { const g = {}; all.forEach((a) => { const k = a.grade || '—'; g[k] = (g[k] || 0) + 1; }); return sdList(Object.entries(g).sort().map(([k, n]) => ['درجه‌ی ' + k, fa.format(n) + ' تماس', k === 'A' || k === 'B' ? 'good' : k === 'D' || k === 'F' ? 'bad' : ''])); } },
+    { key: 'avg', label: 'میانگین امتیاز', value: avg == null ? '—' : fa.format(Math.round(avg)), icon: 'trend', tone: 'violet', detail: () => sdList(Object.entries(bySel).map(([k, a]) => [k, fa.format(Math.round(a.reduce((m, x) => m + x, 0) / a.length)), '']).sort((x, y) => y[1].localeCompare(x[1])), 'امتیازی ثبت نشده.') },
+    { key: 'best', label: 'بهترین امتیاز', value: scored.length ? fa.format(Math.round(best[0].overall_score)) : '—', icon: 'check', tone: 'green', detail: () => sdList(best.slice(0, 5).map((a) => [sellerName(a) + ' · ' + (a.dst_masked || ''), fa.format(Math.round(a.overall_score)), 'good', openCall(a)]), 'امتیازی ثبت نشده.') },
+  ]);
   let gradeF = 'all'; const chips = el('div', 'chips', null, { role: 'group', 'aria-label': 'فیلتر درجه' });
   [['all', 'همه'], ['A', 'A'], ['B', 'B'], ['C', 'C'], ['D', 'D'], ['F', 'F']].forEach(([k, t]) => { const b = el('button', 'fchip' + (k === 'all' ? '' : ' g-' + k), t, { 'aria-pressed': k === 'all' }); b.onclick = () => { gradeF = k; chips.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); }; chips.append(b); });
   const exp = el('button', 'link', null); exp.append(icon('download'), document.createTextNode(' خروجی CSV')); exp.style.justifySelf = 'start';
@@ -555,6 +564,36 @@ async function renderHistory() {
   inp.oninput = draw; sel.onchange = draw; draw();
 }
 
+/* ---------- کاشی‌های آماری (یکسان در همه‌ی صفحه‌ها) ---------- */
+function sdList(rows, emptyText) {
+  const l = el('div', 'sd-list'); if (!rows.length) l.append(el('p', 'sd-empty', emptyText || 'موردی نیست.'));
+  rows.forEach(([k, val, tone, fn]) => { const r = el(fn ? 'button' : 'div', 'sd-row' + (tone ? ' ' + tone : ''), null, fn ? { type: 'button' } : {}); r.append(el('span', 'sd-k', k), el('b', 'sd-v', val)); if (fn) { r.onclick = fn; r.append(icon('chevron', 'sd-go')); } l.append(r); });
+  return l;
+}
+function statBoard(defs, { active = null, onPick = null } = {}) {
+  const wrap = el('section', 'statboard'), row = el('div', 'stats n' + defs.length), panel = el('div', 'sd'); panel.hidden = true;
+  let cur = active; const btns = [];
+  const paint = () => btns.forEach(([k, b]) => { b.classList.toggle('on', k === cur); b.setAttribute('aria-pressed', String(k === cur)); });
+  defs.forEach((d) => {
+    const clickable = !!(d.detail || onPick), has = d.n == null ? true : d.n > 0;
+    const t = el(clickable ? 'button' : 'div', 'stat ' + (d.tone || 'teal') + (has ? ' has' : ''), null, clickable ? { type: 'button', 'aria-pressed': 'false' } : {});
+    const i = el('span', 'si'); i.append(icon(d.icon || 'analysis'));
+    t.append(i, el('b', 'sv' + (d.cls ? ' ' + d.cls : ''), String(d.value)), el('small', null, d.label)); if (d.extra) t.append(d.extra);
+    if (clickable) {
+      t.onclick = () => {
+        cur = cur === d.key ? null : d.key; paint();
+        if (onPick) { onPick(cur); return; }
+        if (!cur) { panel.hidden = true; return; }
+        const hd = el('div', 'sd-h'); hd.append(el('b', null, d.label)); const x = el('button', 'sd-x', null, { type: 'button', 'aria-label': 'بستن' }); x.append(icon('x')); x.onclick = () => { cur = null; paint(); panel.hidden = true; }; hd.append(x);
+        panel.replaceChildren(hd, d.detail()); panel.hidden = false; panel.classList.remove('pop'); void panel.offsetWidth; panel.classList.add('pop');
+      };
+      btns.push([d.key, t]);
+    }
+    row.append(t);
+  });
+  paint(); wrap.append(row, panel); return wrap;
+}
+
 /* ---------- گزارش هفتگی مدیر ---------- */
 async function weeklyCard(v) {
   let days = 7; const box = el('section', 'weekly'); v.append(secHead('doc', 'گزارش مدیر'), box);
@@ -568,7 +607,12 @@ async function weeklyCard(v) {
     top.append(seg, dl); box.append(top);
     if (r.error) { box.append(el('p', 'note', r.error)); return; }
     const d = r.data, delta = d.avg != null && d.prev_avg != null ? Math.round((d.avg - d.prev_avg) * 10) / 10 : null;
-    const sum = el('div', 'tiles'); [['تماس تحلیل‌شده', fa.format(d.calls)], ['میانگین امتیاز', d.avg == null ? '—' : fa1.format(d.avg)], ['تغییر نسبت به قبل', delta == null ? '—' : (delta > 0 ? '▲ ' : delta < 0 ? '▼ ' : '● ') + fa1.format(Math.abs(delta))]].forEach(([k, x], i) => { const t = el('div', 'tile'); const b = el('b', 'big' + (i === 2 ? (delta > 0 ? ' up' : delta < 0 ? ' down' : '') : ''), x); t.append(el('small', null, k), b); sum.append(t); }); box.append(sum);
+    const dv = (x) => (x == null ? '—' : (x > 0 ? '▲ ' : x < 0 ? '▼ ' : '● ') + fa1.format(Math.abs(x)));
+    box.append(statBoard([
+      { key: 'c', label: 'تماس تحلیل‌شده', value: fa.format(d.calls), icon: 'phone', tone: 'teal', detail: () => sdList(d.sellers.map((s) => [s.name, fa.format(s.calls) + ' تماس', ''])) },
+      { key: 'a', label: 'میانگین امتیاز', value: d.avg == null ? '—' : fa1.format(d.avg), icon: 'trend', tone: 'violet', detail: () => sdList(d.sellers.map((s) => [s.name, s.avg == null ? '—' : fa1.format(s.avg), s.avg >= 70 ? 'good' : s.avg < 50 ? 'bad' : ''])) },
+      { key: 'd', label: 'تغییر نسبت به قبل', value: dv(delta), icon: 'analysis', tone: delta > 0 ? 'green' : delta < 0 ? 'red' : 'teal', detail: () => sdList(d.sellers.map((s) => [s.name, dv(s.delta), s.delta > 0 ? 'good' : s.delta < 0 ? 'bad' : ''])) },
+    ]));
     if (!d.sellers.length) { box.append(el('p', 'note', 'در این بازه تماس تحلیل‌شده‌ای نیست.')); return; }
     const tg = el('button', 'wk-toggle', null, { 'aria-expanded': 'false' }); const tl = el('span', null, 'نمایش تحلیل کارشناس‌ها (ویژه‌ی مدیر)'); const ch = icon('chevron'); ch.classList.add('wk-ch'); tg.append(icon('doc'), tl, ch);
     const det = el('div', 'wk-det'); det.hidden = true; box.append(tg, det);
@@ -618,9 +662,10 @@ async function renderCompare() {
 
 /* ---------- نیازمند توجه ---------- */
 const agoFa = (d) => (d < 1 ? 'امروز' : d < 2 ? 'دیروز' : fa.format(Math.floor(d)) + ' روز پیش');
-async function renderAttention() {
-  const v = $('#view'); v.replaceChildren(skeleton());
-  const [done, failed, fu] = await Promise.all([api('/api/v1/analyses?limit=200&status=done'), api('/api/v1/analyses?limit=30&status=failed'), api('/api/v1/followups?days=30')]);
+let attFilter = null, attCache = null;
+async function renderAttention(reuse) {
+  const v = $('#view'); if (!(reuse === true && attCache)) v.replaceChildren(skeleton());
+  const [done, failed, fu] = reuse === true && attCache ? attCache : await Promise.all([api('/api/v1/analyses?limit=200&status=done'), api('/api/v1/analyses?limit=30&status=failed'), api('/api/v1/followups?days=30')]); attCache = [done, failed, fu];
   v.replaceChildren();
   if (done.error) { v.append(errState('دریافت اطلاعات ممکن نشد', done, renderAttention)); return; }
   const items = done.data.items, low = items.filter((a) => a.overall_score != null && a.overall_score < 50).sort((a, b) => a.overall_score - b.overall_score).slice(0, 15);
@@ -628,7 +673,9 @@ async function renderAttention() {
   const open = (a) => { chrome.storage.local.set({ focusUid: a.unique_id }); setTab('analysis'); };
   const who = (a) => sellerName({ seller_name: a.seller_name, seller_ext: a.seller_ext });
   const total = low.length + fails.length + F.length + O.length;
-  const hd = el('div', 'att-tiles'); [['پیگیری باز', F.length, 'bell', 'amber'], ['اعتراض بی‌پاسخ', O.length, 'flag', 'rose'], ['امتیاز پایین', low.length, 'trend', 'violet'], ['ناموفق', fails.length, 'alert', 'red']].forEach(([k, x, ic, tone]) => { const t = el('div', 'att-tile ' + tone + (x ? ' has' : '')); const i = el('span', 'ti'); i.append(icon(ic)); t.append(i, el('b', null, fa.format(x)), el('small', null, k)); hd.append(t); }); v.append(hd);
+  v.append(statBoard([{ key: 'fu', label: 'پیگیری باز', value: fa.format(F.length), n: F.length, icon: 'bell', tone: 'amber' }, { key: 'ob', label: 'اعتراض بی‌پاسخ', value: fa.format(O.length), n: O.length, icon: 'flag', tone: 'rose' }, { key: 'low', label: 'امتیاز پایین', value: fa.format(low.length), n: low.length, icon: 'trend', tone: 'violet' }, { key: 'fail', label: 'ناموفق', value: fa.format(fails.length), n: fails.length, icon: 'alert', tone: 'red' }], { active: attFilter, onPick: (k) => { attFilter = k; renderAttention(true); } }));
+  const show = (k) => !attFilter || attFilter === k;
+  if (attFilter && !({ fu: F, ob: O, low, fail: fails }[attFilter] || []).length) { v.append(empty('check', 'موردی نیست', 'در این دسته موردی وجود ندارد.')); return; }
   if (!total) { v.append(empty('check', 'همه‌چیز مرتب است', 'پیگیری باز، اعتراض بی‌پاسخ، تماس ضعیف یا پردازش ناموفقی وجود ندارد.')); return; }
   const card = (a, kind, lines) => {
     const late = a.age_days >= 2, c = el('div', 'fcard fu' + (late ? ' late' : '')); const top = el('div', 'fc-h');
@@ -637,20 +684,20 @@ async function renderAttention() {
     top.append(av, nm); if (late) { const lt = el('span', 'late-tag'); lt.append(icon('clock'), document.createTextNode('دیرکرد')); top.append(lt); } c.append(top);
     const ic = { when: 'clock', what: 'doc', q: 'flag' };
     lines.forEach(([cls, t]) => { if (!t) return; const r = el('div', 'fu-l ' + cls); const i = el('span', 'fu-i'); i.append(icon(ic[cls] || 'doc')); r.append(i, el('span', 'fu-t', t)); c.append(r); });
-    const row = el('div', 'fu-act'); const d = el('button', 'btn primary fu-done'); d.append(icon('check'), document.createTextNode('انجام شد')); d.onclick = async () => { d.disabled = true; const x = await api(`/api/v1/followups/${a.id}/${kind}/done`, { method: 'POST' }); if (x.error) { toast(x.error); d.disabled = false; return; } c.classList.add('gone'); setTimeout(() => { c.remove(); toast('ثبت شد'); }, 260); };
+    const row = el('div', 'fu-act'); const d = el('button', 'btn primary fu-done'); d.append(icon('check'), document.createTextNode('انجام شد')); d.onclick = async () => { d.disabled = true; const x = await api(`/api/v1/followups/${a.id}/${kind}/done`, { method: 'POST' }); if (x.error) { toast(x.error); d.disabled = false; return; } if (attCache && attCache[2] && attCache[2].data) { const fd = attCache[2].data; fd.followups = (fd.followups || []).filter((z) => !(z.id === a.id && z.kind === kind)); fd.objections = (fd.objections || []).filter((z) => !(z.id === a.id && z.kind === kind)); } c.classList.add('gone'); setTimeout(() => { c.remove(); toast('ثبت شد'); }, 260); };
     const o = el('button', 'ib', null, { title: 'باز کردن تماس', 'aria-label': 'باز کردن تماس' }); o.append(icon('eye')); o.onclick = () => open(a);
     row.append(d, o); c.append(row); return c;
   };
-  if (F.length) { v.append(secHead('bell', 'پیگیری‌های باز')); const l = el('div', 'fstack'); F.forEach((a) => l.append(card(a, 'followup', [['when', a.when], ['what', a.what]]))); v.append(l); }
-  if (O.length) { v.append(secHead('flag', 'اعتراض‌های بی‌پاسخ')); const l = el('div', 'fstack'); O.forEach((a) => l.append(card(a, a.kind, [['q', a.quote ? '«' + a.quote + '»' : ''], ['what', (a.type ? 'نوع اعتراض: ' + a.type : '') + (a.timestamp ? ' · دقیقه ' + a.timestamp : '')]]))); v.append(l); }
+  if (F.length && show('fu')) { v.append(secHead('bell', 'پیگیری‌های باز')); const l = el('div', 'fstack'); F.forEach((a) => l.append(card(a, 'followup', [['when', a.when], ['what', a.what]]))); v.append(l); }
+  if (O.length && show('ob')) { v.append(secHead('flag', 'اعتراض‌های بی‌پاسخ')); const l = el('div', 'fstack'); O.forEach((a) => l.append(card(a, a.kind, [['q', a.quote ? '«' + a.quote + '»' : ''], ['what', (a.type ? 'نوع اعتراض: ' + a.type : '') + (a.timestamp ? ' · دقیقه ' + a.timestamp : '')]]))); v.append(l); }
   const row = (a, tag) => { const c = el('button', 'lowcard'); const sc = Math.round(a.overall_score), tone = sc < 35 ? 'r' : 'o';
     const ring = el('span', 'lc-sc ' + tone); ring.style.setProperty('--p', Math.max(4, sc) + '%'); const n = el('b', null, fa.format(sc)); ring.append(n);
     const info = el('div', 'lc-in'); const top = el('div', 'lc-top'); top.append(el('b', null, sellerName(a)), a.grade ? el('span', 'mini s-' + a.grade, a.grade) : '');
     const mt = el('div', 'ec-meta'); mt.append(el('span', 'mc ltr', a.dst_masked || ''), el('span', 'mc', dateFa(a.call_datetime)));
     const tg = el('span', 'lc-tag'); tg.append(icon('bulb'), document.createTextNode(tag)); info.append(top, mt, tg);
     c.append(ring, info, icon('chevron', 'lc-go')); c.onclick = () => open(a); return c; };
-  if (low.length) { v.append(secHead('trend', 'تماس‌های با امتیاز پایین')); const l = el('div', 'fstack'); low.forEach((a) => l.append(row(a, 'نیاز به کوچینگ'))); v.append(l); }
-  if (fails.length) {
+  if (low.length && show('low')) { v.append(secHead('trend', 'تماس‌های با امتیاز پایین')); const l = el('div', 'fstack'); low.forEach((a) => l.append(row(a, 'نیاز به کوچینگ'))); v.append(l); }
+  if (fails.length && show('fail')) {
     v.append(secHead('alert', 'پردازش ناموفق'));
     const groups = new Map(); fails.forEach((a) => { const i = errInfo(a.error_code, a.error_message); if (!groups.has(i.t)) groups.set(i.t, { i, items: [] }); groups.get(i.t).items.push(a); });
     const stack = el('div', 'fstack');
