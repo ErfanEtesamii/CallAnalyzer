@@ -1,0 +1,86 @@
+/* منطق خالص «انتخاب تماس»: روز تهران، دسته‌بندی شماره (شخصی/ثابت)، فهرست تماس‌های قابل‌تحلیل. هم در مرورگر و هم در Node. */
+(function (root) {
+  const TZ = 'Asia/Tehran';
+  const FA = '۰۱۲۳۴۵۶۷۸۹', AR = '٠١٢٣٤٥٦٧٨٩';
+  const digits = (s) => String(s ?? '').replace(/[۰-۹٠-٩]/g, (c) => { const i = FA.indexOf(c); return String(i >= 0 ? i : AR.indexOf(c)); });
+  /* نام پیش‌فرض داخلی‌ها؛ نام‌های تنظیم‌شده‌ی کاربر (محلی یا سرور) اولویت دارند. */
+  const DEFAULT_EXTS = { 13: 'آقای سورانی', 14: 'خانم حیدریان', 18: 'خانم حیدری', 25: 'شعبه تهران', 33: 'خانم خسروی', 44: 'انبار' };
+
+  const tsOf = (uid) => { const n = parseFloat(String(uid).split('.')[0]); return Number.isFinite(n) && n > 1e9 ? n : null; };
+  const fmtDay = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const dayKey = (ts) => fmtDay.format(new Date(ts * 1000));
+  const fmtClock = new Intl.DateTimeFormat('fa-IR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
+  const clock = (ts) => fmtClock.format(new Date(ts * 1000));
+  const fmtJ = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+  const fmtJs = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: TZ, day: 'numeric', month: 'short' });
+  const noon = (key) => new Date(key + 'T12:00:00+03:30');
+  const dayLabel = (key) => fmtJ.format(noon(key));
+  const dayShort = (key) => fmtJs.format(noon(key));
+  const shiftDay = (key, n) => dayKey(noon(key).getTime() / 1000 + n * 86400);
+
+  /** شماره‌ی طرف مقابل: خروجی ← مقصد؛ ورودی ← مبدأ */
+  const isShort = (x) => /^\d{1,5}$/.test(digits(x).trim());
+  function otherParty(c) {
+    if (c.direction === 'out') return digits(c.dst).trim();
+    if (c.direction === 'in') return digits(c.src).trim();
+    return isShort(c.dst) ? digits(c.src).trim() : digits(c.dst).trim();
+  }
+  /** mobile | landline | other  (فرمت‌های 0912…، +98912…، 0098912…، 912… و ثابت با پیش‌شماره یا ۸ رقمی) */
+  function classify(raw) {
+    let d = digits(raw).replace(/[^\d]/g, ''); if (!d) return 'other';
+    let n = null;
+    if (d.length === 14 && d.startsWith('0098')) n = d.slice(4);
+    else if (d.length === 12 && d.startsWith('98')) n = d.slice(2);
+    else if (d.length === 11 && d.startsWith('0')) n = d.slice(1);
+    else if (d.length === 10) n = d;
+    else if (d.length === 8 && /^[2-9]/.test(d)) return 'landline';
+    if (n == null) return 'other';
+    if (/^9\d{9}$/.test(n)) return 'mobile';
+    if (/^[1-8]\d{9}$/.test(n)) return 'landline';
+    return 'other';
+  }
+  const talkOf = (c, cdr) => (cdr && cdr.talkSec != null ? cdr.talkSec : c.durationSec) || 0;
+  const extOf = (c, cdr) => (cdr && cdr.extension) || c.extension || '';
+
+  /** کاندیدای تحلیل؟ (ضبط دارد، پاسخ داده شده، داخلی نیست، حداقل مدت) */
+  function eligible(c, cdr, minSec) {
+    if (!c || !c.downloadUrl) return false;
+    if (cdr && cdr.internal) return false;
+    if (cdr && cdr.disposition && cdr.disposition !== 'answered') return false;
+    if (talkOf(c, cdr) < minSec) return false;
+    const o = otherParty(c);
+    return o !== '' && !isShort(o);
+  }
+
+  /**
+   * calls: {uid: row}, cdr: {uid: {...}}
+   * خروجی: days (روزهای دارای تماس قابل‌تحلیل، نزولی)، exts (تعداد به تفکیک داخلی در روز day)،
+   *        groups {mobile, landline, other} (فقط برای day و ext)
+   */
+  function build(calls, cdr, { day = null, ext = null, minSec = 60 } = {}) {
+    const items = [];
+    for (const [uid, c] of Object.entries(calls || {})) {
+      const ts = tsOf(c.uniqueId || uid); if (ts == null) continue;
+      const cd = (cdr || {})[c.uniqueId || uid];
+      if (!eligible(c, cd, minSec)) continue;
+      const num = otherParty(c);
+      items.push({ uid: c.uniqueId || uid, ts, day: dayKey(ts), ext: String(extOf(c, cd) || ''), num, kind: classify(num), talk: talkOf(c, cd), row: c, cdr: cd || null });
+    }
+    const dayCount = {}; items.forEach((i) => { dayCount[i.day] = (dayCount[i.day] || 0) + 1; });
+    const days = Object.keys(dayCount).sort().reverse().map((d) => ({ day: d, n: dayCount[d] }));
+    const cur = day || (days[0] && days[0].day) || null;
+    const ofDay = items.filter((i) => i.day === cur);
+    const exts = {}; ofDay.forEach((i) => { exts[i.ext || '—'] = (exts[i.ext || '—'] || 0) + 1; });
+    const sel = ofDay.filter((i) => !ext || (ext === '—' ? !i.ext : i.ext === ext));
+    const by = (k) => sel.filter((i) => i.kind === k).sort((a, b) => b.talk - a.talk || a.ts - b.ts);
+    return { days, day: cur, exts, total: sel.length, groups: { mobile: by('mobile'), landline: by('landline'), other: by('other') } };
+  }
+  /** نام داخلی: تنظیم محلی ← نام سرور ← پیش‌فرض ← «داخلی N» */
+  function extName(ext, ...maps) {
+    for (const m of maps) if (m && m[ext]) return m[ext];
+    return DEFAULT_EXTS[ext] || (ext && ext !== '—' ? 'داخلی ' + ext : 'نامشخص');
+  }
+  const api = { TZ, DEFAULT_EXTS, digits, tsOf, dayKey, clock, dayLabel, dayShort, shiftDay, otherParty, classify, talkOf, eligible, build, extName };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.CACalls = api;
+})(typeof self !== 'undefined' ? self : globalThis);

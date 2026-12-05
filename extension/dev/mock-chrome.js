@@ -53,13 +53,24 @@
   };
   const mk = (i, grade, score, ext, stage) => ({ id: i + 10, unique_id: 'h.' + i, status: 'done', seller_ext: ext, call_datetime: `2026-11-${10 + i}T1${i % 9}:20:00`, dst_masked: `0912***${4300 + i * 7}`, grade, overall_score: score, customer_stage: stage });
   const history = [mk(7, 'A', 91, '33', 'hot_ready'), mk(6, 'B', 72, '14', 'warm_followup'), mk(5, 'C', 61, '14', 'nurturing'), mk(4, 'D', 44, '14', 'not_now'), mk(3, 'F', 28, '33', 'lost_competitor'), mk(2, null, null, '14', 'no_conversation')];
-  const store = { theme: q.get('theme') || 'auto', sellersText: '14=سارا محمدی\n33=علی کریمی', focusUid: 'demo.1', backendUrl: 'https://x.local', token: 't',
+  /* تماس‌های نمونه برای تب «انتخاب»: امروز و دیروز، چند داخلی، شخصی/ثابت */
+  const mkCalls = (() => {
+    const now = Math.floor(Date.now() / 1000), o = {}, nums = ['09121234567', '02188776655', '09351112233', '03132223344', '09100001111', '02122334455', '09371234000', '1234567'];
+    const exts = ['13', '33', '25', '44', '14', '18'];
+    for (let i = 0; i < 26; i++) {
+      const ts = now - 60 * (20 + i * 17) - (i > 17 ? 86400 : 0), uid = ts + '.' + (100 + i), out = i % 4 !== 3, n = nums[i % nums.length], ext = exts[i % exts.length];
+      o[uid] = { uniqueId: uid, namefile: 'x.wav', downloadUrl: 'https://p/x' + i, date: '', time: '', src: out ? ext : n, dst: out ? n : ext, durationSec: 65 + ((i * 53) % 400), durationText: '', type: '', extension: ext, direction: out ? 'out' : 'in' };
+    }
+    return o;
+  })();
+  const store = { calls: mkCalls, theme: q.get('theme') || 'auto', sellersText: '14=سارا محمدی\n33=علی کریمی', focusUid: 'demo.1', backendUrl: 'https://x.local', token: 't',
     jobs: { a: { state: 'processing', serverStatus: 'transcribing', updatedAt: 3, meta: { dst: '09120264302' } }, b: { state: 'downloading', updatedAt: 2, meta: { dst: '09355370600' } }, c: { state: 'done', updatedAt: 1, meta: { dst: '09122592580' } }, d: { state: 'error', error: 'نشست پنل منقضی شده؛ یک‌بار وارد پنل شوید.', updatedAt: 0, meta: { dst: '09127025479' } } } };
   if (q.get('setup')) { delete store.backendUrl; delete store.token; delete store.focusUid; }
   window.chrome = {
     permissions: { request: async () => true }, scripting: { unregisterContentScripts: async () => {}, registerContentScripts: async () => {} },
     storage: { local: { get: async (k) => { const o = {}; (Array.isArray(k) ? k : [k]).forEach((x) => { if (x in store) o[x] = store[x]; }); return o; }, set: async (o) => Object.assign(store, o), remove: async () => {} }, onChanged: { addListener() {} } },
     runtime: { openOptionsPage() {}, getManifest: () => ({ version: 'dev' }), sendMessage: async (m) => {
+      if (m.type === 'ENQUEUE') { window.__posts = (window.__posts || []).concat([['ENQUEUE', JSON.stringify(m.rows.map((r) => r.uniqueId))]]); return { ok: true, added: m.rows.length, skipped: 0 }; }
       if (m.type === 'GET_JOBS') return { jobs: store.jobs };
       if (m.type !== 'API') return { ok: true };
       const p = m.path;

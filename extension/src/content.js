@@ -170,6 +170,27 @@
     (barHost || document.body).shadowRoot.appendChild(t); setTimeout(() => t.remove(), 4000);
   }
 
+  /* تماس‌های دیده‌شده در جدول ضبط‌ها را برای صفحه‌ی «انتخاب تماس» پنل کناری نگه می‌دارد (فقط ردیف‌های دارای فایل ضبط). */
+  let persistT = null;
+  function persistCalls() {
+    clearTimeout(persistT);
+    persistT = setTimeout(async () => {
+      if (!alive()) return;
+      try {
+        const { calls = {} } = await chrome.storage.local.get('calls');
+        const next = { ...calls };
+        for (const u of state.order) {
+          const r = state.rows.get(u); if (!r || !r.downloadUrl) continue;
+          next[u] = { uniqueId: r.uniqueId, namefile: r.namefile, downloadUrl: r.downloadUrl, date: r.date, time: r.time, src: r.src, dst: r.dst,
+            durationSec: r.durationSec, durationText: r.durationText, type: r.type, extension: r.extension, direction: r.direction };
+        }
+        const keys = Object.keys(next);
+        if (keys.length > 3000) keys.sort((a, b) => parseFloat(next[b].uniqueId) - parseFloat(next[a].uniqueId)).slice(3000).forEach((k) => delete next[k]);
+        if (JSON.stringify(next) !== JSON.stringify(calls)) await chrome.storage.local.set({ calls: next });
+      } catch (_) { /* افزونه reload شده */ }
+    }, 800);
+  }
+
   let busy = false, dirty = false;
   function refresh() {
     if (!alive()) return;
@@ -203,7 +224,7 @@
         const sel = [...state.rows.values()].filter(isSelectable), n = sel.filter((r) => state.selected.has(r.uniqueId)).length;
         state.selectAll.disabled = !sel.length; state.selectAll.checked = !!sel.length && n === sel.length; state.selectAll.indeterminate = n > 0 && n < sel.length;
       }
-      renderBar();
+      renderBar(); persistCalls();
     } finally { setTimeout(() => { busy = false; if (dirty) { dirty = false; refresh(); } }, 0); }
   }
 
