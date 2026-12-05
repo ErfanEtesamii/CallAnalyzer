@@ -621,17 +621,19 @@ async function renderAttention() {
   hero.append(hi, ht);
   const hd = el('div', 'att-tiles'); [['پیگیری باز', F.length, 'bell', 'amber'], ['اعتراض بی‌پاسخ', O.length, 'flag', 'rose'], ['امتیاز پایین', low.length, 'trend', 'violet'], ['ناموفق', fails.length, 'alert', 'red']].forEach(([k, x, ic, tone]) => { const t = el('div', 'att-tile ' + tone + (x ? ' has' : '')); const i = el('span', 'ti'); i.append(icon(ic)); t.append(i, el('b', null, fa.format(x)), el('small', null, k)); hd.append(t); }); v.append(hero, hd);
   if (!total) { v.append(empty('check', 'همه‌چیز مرتب است', 'پیگیری باز، اعتراض بی‌پاسخ، تماس ضعیف یا پردازش ناموفقی وجود ندارد.')); return; }
-  const card = (a, kind, lines, onDone) => {
-    const c = el('div', 'fcard ' + (a.age_days >= 2 ? 'late' : '')); const top = el('div', 'fc-h');
-    const av = el('span', 'fc-av', (who(a).replace(/^(داخلی|خانم|آقای)\s*/, '')[0] || '؟')); const nm = el('div', 'fc-nm'); nm.append(el('b', null, who(a)), (() => { const m = el('div', 'ec-meta'); m.append(el('span', 'mc ltr', a.dst_masked || ''), el('span', 'mc' + (a.age_days >= 2 ? ' late' : ''), agoFa(a.age_days))); return m; })());
-    top.append(av, nm); if (a.age_days >= 2) top.append(el('span', 'chip warm', 'دیرکرد')); c.append(top);
-    lines.forEach(([cls, t]) => { if (t) c.append(el('p', 'fc-l ' + cls, t)); });
-    const row = el('div', 'btns'); const o = el('button', 'btn sm'); o.append(icon('eye'), document.createTextNode('باز کردن تماس')); o.onclick = () => open(a);
-    const d = el('button', 'btn sm primary'); d.append(icon('check'), document.createTextNode('انجام شد')); d.onclick = async () => { d.disabled = true; const x = await api(`/api/v1/followups/${a.id}/${kind}/done`, { method: 'POST' }); if (x.error) { toast(x.error); d.disabled = false; return; } c.classList.add('gone'); setTimeout(() => { c.remove(); toast('ثبت شد'); }, 260); };
+  const card = (a, kind, lines) => {
+    const late = a.age_days >= 2, c = el('div', 'fcard fu' + (late ? ' late' : '')); const top = el('div', 'fc-h');
+    const av = el('span', 'fc-av', (who(a).replace(/^(داخلی|خانم|آقای)\\s*/, '')[0] || '؟')); const nm = el('div', 'fc-nm'); nm.append(el('b', null, who(a)));
+    const m = el('div', 'ec-meta'); m.append(el('span', 'mc ltr', a.dst_masked || ''), el('span', 'mc' + (late ? ' late' : ''), agoFa(a.age_days))); nm.append(m);
+    top.append(av, nm); if (late) { const lt = el('span', 'late-tag'); lt.append(icon('clock'), document.createTextNode('دیرکرد')); top.append(lt); } c.append(top);
+    const ic = { when: 'clock', what: 'doc', q: 'flag' };
+    lines.forEach(([cls, t]) => { if (!t) return; const r = el('div', 'fu-l ' + cls); const i = el('span', 'fu-i'); i.append(icon(ic[cls] || 'doc')); r.append(i, el('span', 'fu-t', t)); c.append(r); });
+    const row = el('div', 'fu-act'); const d = el('button', 'btn primary fu-done'); d.append(icon('check'), document.createTextNode('انجام شد')); d.onclick = async () => { d.disabled = true; const x = await api(`/api/v1/followups/${a.id}/${kind}/done`, { method: 'POST' }); if (x.error) { toast(x.error); d.disabled = false; return; } c.classList.add('gone'); setTimeout(() => { c.remove(); toast('ثبت شد'); }, 260); };
+    const o = el('button', 'ib', null, { title: 'باز کردن تماس', 'aria-label': 'باز کردن تماس' }); o.append(icon('eye')); o.onclick = () => open(a);
     row.append(d, o); c.append(row); return c;
   };
-  if (F.length) { v.append(secHead('bell', 'پیگیری‌های باز')); const l = el('div', 'fstack'); F.forEach((a) => l.append(card(a, 'followup', [['when', a.when ? 'زمان: ' + a.when : ''], ['what', a.what]]))); v.append(l); }
-  if (O.length) { v.append(secHead('flag', 'اعتراض‌های بی‌پاسخ')); const l = el('div', 'fstack'); O.forEach((a) => l.append(card(a, a.kind, [['q', a.quote ? '«' + a.quote + '»' : ''], ['what', (a.type ? 'نوع: ' + a.type : '') + (a.timestamp ? ' · دقیقه ' + a.timestamp : '')]]))); v.append(l); }
+  if (F.length) { v.append(secHead('bell', 'پیگیری‌های باز')); const l = el('div', 'fstack'); F.forEach((a) => l.append(card(a, 'followup', [['when', a.when], ['what', a.what]]))); v.append(l); }
+  if (O.length) { v.append(secHead('flag', 'اعتراض‌های بی‌پاسخ')); const l = el('div', 'fstack'); O.forEach((a) => l.append(card(a, a.kind, [['q', a.quote ? '«' + a.quote + '»' : ''], ['what', (a.type ? 'نوع اعتراض: ' + a.type : '') + (a.timestamp ? ' · دقیقه ' + a.timestamp : '')]]))); v.append(l); }
   const row = (a, tag) => { const c = el('button', 'lowcard'); const sc = Math.round(a.overall_score), tone = sc < 35 ? 'r' : 'o';
     const ring = el('span', 'lc-sc ' + tone); ring.style.setProperty('--p', Math.max(4, sc) + '%'); const n = el('b', null, fa.format(sc)); ring.append(n);
     const info = el('div', 'lc-in'); const top = el('div', 'lc-top'); top.append(el('b', null, sellerName(a)), a.grade ? el('span', 'mini s-' + a.grade, a.grade) : '');
