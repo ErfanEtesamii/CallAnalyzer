@@ -181,6 +181,7 @@
         const next = { ...calls };
         for (const u of state.order) {
           const r = state.rows.get(u); if (!r || !r.downloadUrl) continue;
+          if (next[u] && (next[u].durationSec || 0) > (r.durationSec || 0)) continue;
           next[u] = { uniqueId: r.uniqueId, namefile: r.namefile, downloadUrl: r.downloadUrl, date: r.date, time: r.time, src: r.src, dst: r.dst,
             durationSec: r.durationSec, durationText: r.durationText, type: r.type, extension: r.extension, direction: r.direction };
         }
@@ -219,13 +220,18 @@
     return out;
   }
   const pagesOf = (doc) => { const m = (doc.body.innerText || doc.body.textContent || '').match(/Page[\s\S]{0,30}?of\s*(\d+)/); return m ? parseInt(m[1], 10) : 1; };
+  /** صفحه‌ی بعد را از لینک «بعدی» خود پنل می‌گیریم (nav/start = شماره‌ی ردیف شروع، نه شماره‌ی صفحه) */
+  function nextParams(doc) {
+    const a = doc.querySelector('a.fa-forward'); if (!a) return null;
+    try { const sp = new URL(a.getAttribute('href'), location.origin).searchParams; const nav = sp.get('nav'), start = sp.get('start'); return nav && start ? { nav, start } : null; } catch (_) { return null; }
+  }
   async function runQuery(base, onPage) {
-    const rows = []; let doc = await fetchPage(base), pages = pagesOf(doc), i = 1;
+    const rows = []; let doc = await fetchPage(base); const pages = pagesOf(doc); let i = 1; const seen = new Set();
     for (;;) {
       const r = rowsOfDoc(doc); if (r === null) { if (i === 1) throw new Error('no_table'); break; }
       rows.push(...r); onPage(i, pages, rows.length);
-      if (i >= pages || i >= 150) break;
-      await sleep(120); doc = await fetchPage({ ...base, nav: 'next', start: String(i) }); i++;
+      const nx = nextParams(doc); if (!nx || i >= 200 || seen.has(nx.start)) break; seen.add(nx.start);
+      await sleep(100); doc = await fetchPage({ ...base, ...nx }); i++;
     }
     return rows;
   }
@@ -236,7 +242,7 @@
     try {
       for (let qi = 0; qi < queries.length; qi++) {
         const rows = await runQuery(queries[qi], (i, pages, n) => { if (qi === 0) pagesTot = pages; chrome.storage.local.set({ panelProg: { q: qi + 1, qs: queries.length, page: i, pages, rows: n, t: Date.now() } }).catch(() => {}); });
-        rows.forEach((r) => all.set(r.uniqueId, r));
+        rows.forEach((r) => { const o = all.get(r.uniqueId); if (!o || (r.durationSec || 0) > (o.durationSec || 0)) all.set(r.uniqueId, r); });
       }
     } catch (e) {
       return { ok: false, error: e.message === 'no_table' ? 'no_table' : 'exception', detail: String(e && e.message || e) };
