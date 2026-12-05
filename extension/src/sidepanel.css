@@ -1031,3 +1031,5 @@ html{scroll-padding-bottom:96px}
 .cp-presets{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.cp-presets .fchip{min-width:0;padding:0 4px;font-size:12px;white-space:nowrap}
 
 .cp-pt{text-align:center;color:var(--text-2);font-weight:700;font-size:12px}
+
+.cc-meta{flex-wrap:wrap}.cc-meta .q-pill{align-self:center}.cc-num{min-width:0;overflow:hidden;text-overflow:ellipsis}.cc-top{min-width:0;overflow:hidden}

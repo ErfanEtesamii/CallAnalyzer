@@ -931,8 +931,8 @@ async function renderCalls() {
       const box = el('span', 'cc-box'); box.append(icon('check'));
       const av = el('span', 'cc-av'); av.append(icon(ic));
       const body = el('div', 'cc-body'); const top = el('div', 'cc-top'); top.append(el('b', 'ltr cc-num', it.num || '—'));
-      if (k2) top.append(el('span', 'q-pill ' + { done: 'ok', live: 'live', err: 'err' }[k2], { done: 'تحلیل شد', live: 'در صف', err: 'ناموفق' }[k2]));
       const meta = el('div', 'cc-meta'); const chip = (i2, t, cls) => { const m = el('span', 'mc' + (cls ? ' ' + cls : '')); m.append(icon(i2), document.createTextNode(t)); return m; };
+      if (k2) meta.append(el('span', 'q-pill ' + { done: 'ok', live: 'live', err: 'err' }[k2], { done: 'تحلیل شد', live: 'در صف', err: 'ناموفق' }[k2]));
       meta.append(chip('user', nm(it.ext)), chip('clock', (multi ? C.dayShort(it.day) + ' · ' : '') + C.clock(it.ts)));
       const dirB = chip('arrow', it.row.direction === 'in' ? 'ورودی' : 'خروجی', it.row.direction === 'in' ? 'in' : 'out'); top.insertBefore(dirB, top.firstChild.nextSibling);
       body.append(top, meta);
