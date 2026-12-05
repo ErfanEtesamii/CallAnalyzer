@@ -132,10 +132,22 @@ def _para(doc, text, size=12, bold=False, color=None, align=None, space=4):
     from docx.oxml import OxmlElement
     from docx.shared import Pt
     p = doc.add_paragraph(); p._p.get_or_add_pPr().append(OxmlElement("w:bidi"))
-    p.alignment = align if align is not None else WD_ALIGN_PARAGRAPH.RIGHT
+    p.alignment = align if align is not None else WD_ALIGN_PARAGRAPH.LEFT  # در بند راست‌به‌چپ، «left» یعنی ابتدای خط (سمت راست)
     p.paragraph_format.space_after = Pt(space)
     _fonts(p.add_run(text), size, bold, color)
     return p
+
+
+def jalali(y: int, m: int, d: int) -> tuple[int, int, int]:
+    g_d = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
+    gy2 = y + 1 if m > 2 else y
+    days = 355666 + 365 * y + (gy2 + 3) // 4 - (gy2 + 99) // 100 + (gy2 + 399) // 400 + d + g_d[m - 1]
+    jy = -1595 + 33 * (days // 12053); days %= 12053
+    jy += 4 * (days // 1461); days %= 1461
+    if days > 365:
+        jy += (days - 1) // 365; days = (days - 1) % 365
+    jm, jd = (1 + days // 31, 1 + days % 31) if days < 186 else (7 + (days - 186) // 30, 1 + (days - 186) % 30)
+    return jy, jm, jd
 
 
 def _fa(n) -> str:
@@ -145,14 +157,15 @@ def _fa(n) -> str:
 def build_docx(rep: dict) -> bytes:
     from docx import Document
     from docx.oxml import OxmlElement
-    from docx.oxml.ns import qn
     from docx.shared import Cm
     d = Document()
     for s in d.sections:
         s.left_margin = s.right_margin = Cm(2); s.top_margin = s.bottom_margin = Cm(2)
     st = d.styles["Normal"]; st.font.name = FONT
     _para(d, "گزارش هفتگی عملکرد فروش", 22, True, "101D38")
-    _para(d, f"بازه‌ی {_fa(rep['days'])} روز اخیر · تهیه‌شده در {_fa(rep['generated_at'])}", 11, color="666666", space=10)
+    gdate = rep["generated_at"].split()[0].split("-")
+    jy, jm, jd = jalali(int(gdate[0]), int(gdate[1]), int(gdate[2]))
+    _para(d, f"بازه‌ی {_fa(rep['days'])} روز اخیر — تهیه‌شده در {_fa(f'{jy}/{jm:02d}/{jd:02d}')}", 11, color="666666", space=10)
     delta = None if rep["avg"] is None or rep["prev_avg"] is None else round(rep["avg"] - rep["prev_avg"], 1)
     _para(d, f"تعداد تماس تحلیل‌شده: {_fa(rep['calls'])}    میانگین امتیاز: {_fa(rep['avg'])}" + (f"    تغییر نسبت به بازه‌ی قبل: {_fa(delta)}" if delta is not None else ""), 13, True, space=10)
     if not rep["sellers"]:

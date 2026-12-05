@@ -5,8 +5,6 @@ import asyncio
 import json
 import mimetypes
 import os
-import secrets
-import shutil
 import uuid
 from pathlib import Path
 
@@ -210,6 +208,9 @@ def create_app(settings: Settings | None = None, llm=None, stt_factory=None) -> 
         spent_since = db.q("SELECT COALESCE(SUM(cost_estimate),0) s FROM usage_log WHERE created_at>=?", (float(os.environ.get("CREDIT_TOPUP_TS") or 0),))[0]["s"] if total else None
         from app.credit import fetch_balance
         bal = await fetch_balance(s.llm_base_url, s.deepseek_api_key, ttl=0 if fresh else 15) if s.llm_provider == "deepseek" else None
+        if bal is not None and bal["limit_usd"] >= 1e6 and total:
+            # کلید بدون سقف: موجودی واقعی کیف پول از طریق کلید دیده نمی‌شود؛ از مبلغ شارژ (CREDIT_TOPUP_USD) منهای مصرف ثبت‌شده‌ی کلید حساب می‌کنیم
+            bal = {"limit_usd": round(total, 6), "used_usd": bal["used_usd"], "balance_usd": round(total - bal["used_usd"], 6), "derived": True}
         st = CREDIT.state()
         if bal is not None:  # موجودی زنده معتبرتر از حدس است: زیر حداقل لازم برای یک تحلیل (~۰٫۰۱) یعنی مسدود
             st["blocked"] = bal["balance_usd"] < 0.01
