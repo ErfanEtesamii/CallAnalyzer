@@ -994,3 +994,38 @@ html{scroll-padding-bottom:96px}
 .cp-err details{font-size:12px}.cp-err summary{cursor:pointer;font-weight:700}.cp-err pre{max-height:180px;overflow:auto;direction:ltr;text-align:left;font-size:10.5px;background:rgba(255,255,255,.6);padding:8px;border-radius:10px;margin-top:6px;white-space:pre-wrap}
 [data-theme=dark] .cp-err{background:#3a1c1a;border-color:#6b2f2b;color:#f1b5af}[data-theme=dark] .cp-err pre{background:rgba(0,0,0,.25)}
 @media (prefers-reduced-motion:reduce){.cp-prog::after,.cp-mid small.busy{animation:none}}
+
+/* ---- انتخاب تماس: بازه‌ی شمسی، تقویم، کارشناس‌ها ---- */
+.cp-day{display:flex;align-items:center;gap:14px;padding:16px 16px;border-radius:26px}
+.cp-day .cp-mid{flex:1;min-width:0;display:grid;gap:3px;text-align:start;cursor:default}
+.cp-day .cp-mid b{font-size:19px;line-height:1.35}
+.cp-cap{font-size:11px!important;letter-spacing:.2px;opacity:.7;font-weight:700}
+.cp-cal{flex:none;width:52px;height:52px;border-radius:18px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.14);color:#fff;display:grid;place-items:center;transition:transform .15s,background .15s}
+.cp-cal:hover{background:rgba(255,255,255,.24);transform:translateY(-1px)}.cp-cal[aria-expanded=true]{background:#fff;color:var(--brand-700)}.cp-cal svg{width:24px;height:24px}
+.cp-presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.cp-presets .fchip{min-height:38px;border-radius:14px;box-shadow:var(--shadow-1)}
+.cp-presets .fchip[aria-pressed=true]{background:linear-gradient(135deg,var(--brand-600),var(--brand-700));border-color:transparent;color:#fff}
+.cp-exts{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
+.ex{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 12px;border-radius:16px;border:1px solid var(--border);background:var(--surface);box-shadow:var(--shadow-1);text-align:start;transition:transform .15s,box-shadow .15s,background .15s}
+.ex:hover{transform:translateY(-1px);box-shadow:var(--shadow-2)}
+.ex-n{flex:none;min-width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font-weight:800;font-size:13px;background:var(--brand-50);color:var(--brand-700)}
+.ex-t{font-weight:700;font-size:12.5px;line-height:1.35;color:var(--text);overflow-wrap:anywhere}
+.ex.zero{opacity:.62}
+.ex[aria-pressed=true]{background:linear-gradient(135deg,var(--brand-600),var(--brand-700));border-color:transparent;box-shadow:0 12px 22px -12px var(--brand-700);opacity:1}
+.ex[aria-pressed=true] .ex-t{color:#fff}.ex[aria-pressed=true] .ex-n{background:rgba(255,255,255,.22);color:#fff}
+.jc{margin-top:12px;padding:14px;border-radius:24px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-2);display:grid;gap:10px;animation:jcIn .18s ease-out}
+@keyframes jcIn{from{opacity:0;transform:translateY(-6px)}}
+.jc-hd{display:flex;align-items:center;justify-content:space-between}.jc-hd b{font-size:15px}
+.cp-nav.sm{width:36px;height:36px;border-radius:12px;background:var(--surface-2);color:var(--text);border:1px solid var(--border)}
+.jc-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;direction:rtl}
+.jc-w{font-size:11px;font-weight:800;text-align:center;color:var(--text-3);padding:4px 0}.jc-w.fri{color:#c0392b}
+.jc-d{height:38px;border:0;border-radius:12px;background:transparent;font-weight:700;font-size:13px;color:var(--text);position:relative;transition:background .12s}
+.jc-d:hover:not(:disabled){background:var(--brand-50)}.jc-d:disabled{opacity:.3}
+.jc-d.today{box-shadow:inset 0 0 0 1.5px var(--brand-500)}
+.jc-d.in{background:var(--brand-50);border-radius:6px;color:var(--brand-700)}
+.jc-d.s,.jc-d.e{background:linear-gradient(135deg,var(--brand-600),var(--brand-700))!important;color:#fff!important;border-radius:12px}
+.jc-ft{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.jc-ft small{flex:1 1 100%;color:var(--text-2);font-weight:700}.jc-ft .btn{flex:1}
+[data-theme=dark] .jc-d.in{background:rgba(120,200,190,.14);color:#bfe9e3}[data-theme=dark] .ex-n{background:rgba(120,200,190,.16);color:#bfe9e3}
+@media (prefers-reduced-motion:reduce){.jc{animation:none}}
+
+.cp-presets{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.cp-presets .fchip{min-width:0;padding:0 4px;font-size:12px;white-space:nowrap}

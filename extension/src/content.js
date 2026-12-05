@@ -221,7 +221,7 @@
     if (!all || sel.value === all.value) return false;
     setVal(sel, all.value); return true;
   }
-  async function searchPanel(jalali) {
+  async function searchPanel(jFrom, jTo) {
     if (!/[?&]menu=monitoring/.test(location.search)) return { ok: false, error: 'not_monitoring' };
     const inputs = [...document.querySelectorAll('input')].filter((i) => !['hidden', 'checkbox', 'radio', 'submit', 'button', 'file', 'image'].includes(i.type) && !i.closest('.ca-host') && !/_filter$|search/i.test(i.name || '') && !(i.closest('.dataTables_filter')));
     const txt = (i) => `${i.name || ''} ${i.id || ''} ${i.placeholder || ''} ${(i.labels && i.labels[0] && i.labels[0].textContent) || ''}`;
@@ -232,7 +232,7 @@
     let end = dates.find((i) => i !== start && isEnd(i)) || dates.find((i) => i !== start);
     if (!start) return { ok: false, error: 'no_date_field', form: dumpForm() };
     sessionStorage.setItem('caPending', String(Date.now()));
-    setVal(start, jalali); if (end) setVal(end, jalali);
+    setVal(start, jFrom); if (end) setVal(end, jTo || jFrom);
     const BAD = /delete|remove|del\b|erase|حذف|پاک|export|csv|excel|print|pdf|download|دانلود/i;
     const lab = (b) => `${b.value || ''} ${b.textContent || ''} ${b.id || ''} ${b.name || ''} ${b.title || ''}`;
     const btn = [...document.querySelectorAll('button,input[type=submit],input[type=button],a.btn,a.button')].filter((b) => !b.closest('.ca-host') && !BAD.test(lab(b)) && !BAD.test(String(b.getAttribute('onclick') || '')))
@@ -249,7 +249,7 @@
   if (chrome.runtime.onMessage) {
     chrome.runtime.onMessage.addListener((msg, _s, send) => {
       if (!msg || msg.type !== 'CA_SEARCH') return false;
-      searchPanel(String(msg.jalali || '')).then(send, (e) => send({ ok: false, error: 'exception', detail: String(e && e.message || e) }));
+      searchPanel(String(msg.from || ''), String(msg.to || '')).then(send, (e) => send({ ok: false, error: 'exception', detail: String(e && e.message || e) }));
       return true;
     });
   }

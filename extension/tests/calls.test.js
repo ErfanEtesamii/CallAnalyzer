@@ -57,3 +57,16 @@ test('jalaliStr: فرمت ستون تاریخ پنل', () => {
   assert.equal(C.jalaliStr('2026-03-21'), '1405/01/01');
   assert.equal(C.jalaliStr('2026-11-17'), '1405/08/26');
 });
+test('j2g / jparts رفت‌وبرگشت و طول ماه', () => {
+  assert.equal(C.j2g(1405, 9, 14), '2026-12-05');
+  assert.equal(C.j2g(1405, 1, 1), '2026-03-21');
+  for (let m = 1; m <= 12; m++) { const k = C.j2g(1405, m, 1); assert.deepEqual(C.jparts(k), { y: 1405, m, d: 1 }); }
+  assert.equal(C.jMonthLen(1405, 1), 31); assert.equal(C.jMonthLen(1405, 8), 30); assert.equal(C.jMonthLen(1405, 12), 29); assert.equal(C.jMonthLen(1403, 12), 30);
+  assert.equal(C.jFirstDow(1405, 9), 1);
+});
+test('build: بازه‌ی چندروزه', () => {
+  const mk = (uid, n) => [uid, { uniqueId: uid, downloadUrl: 'x', direction: 'out', dst: n, src: '13', extension: '13', durationSec: 120 }];
+  const calls = Object.fromEntries([mk('1796000000.1', '09121234567'), mk('1796100000.2', '09121234568'), mk('1797000000.3', '09121234569')]);
+  const a = C.build(calls, {}, { from: C.dayKey(1796000000), to: C.dayKey(1796100000) });
+  assert.equal(a.total, 2);
+});

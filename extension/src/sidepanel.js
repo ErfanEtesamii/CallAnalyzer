@@ -16,6 +16,7 @@ const api = (path, init) => call('API', { path, init });
 
 /* ---------- آیکون‌ها (مسیرهای ثابت) ---------- */
 const ICONS = {
+  calendar: ['M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z', 'M4 10h16', 'M8 3v4', 'M16 3v4'],
   music: ['M9 18V5l11-2v13', 'M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3z', 'M20 16a3 3 0 1 1-3-3 3 3 0 0 1 3 3z'],
   analysis: ['M4 19V5', 'M4 19h16', 'M8 15l3-4 3 2 4-6'],
   queue: ['M9 6h11', 'M9 12h11', 'M9 18h11', 'M4.5 6h.01', 'M4.5 12h.01', 'M4.5 18h.01'],
@@ -795,16 +796,45 @@ async function renderAttention(reuse) {
 
 /* ---------- ناوبری ---------- */
 /* ---------- انتخاب تماس ---------- */
-let cpDay = null, cpExt = null, cpKind = null, cpSel = new Set(), SRV_SELLERS = null;
+let cpFrom = null, cpTo = null, cpExt = null, cpKind = null, cpSel = new Set(), SRV_SELLERS = null, cpCal = null;
 let cpSearching = null, cpErr = null; const cpSearched = {};
 const CP_GROUPS = [['mobile', 'شماره‌های شخصی', 'mobile'], ['landline', 'شماره‌های ثابت', 'building'], ['other', 'سایر شماره‌ها', 'phone']];
 const CP_ERR = { not_monitoring: 'صفحه‌ی «ضبط مکالمات» پنل باز نشد.', no_date_field: 'فیلد تاریخ در صفحه‌ی «ضبط مکالمات» پنل پیدا نشد.', no_submit: 'دکمه‌ی جستجوی پنل پیدا نشد.', unknown: 'نسخه‌ی افزونه هنوز به‌روز نشده؛ در chrome://extensions دکمه‌ی ری‌لود افزونه را بزنید و دوباره امتحان کنید.', no_content: 'افزونه در تب پنل فعال نیست؛ تب پنل را یک بار رفرش کنید.', open_failed: 'باز کردن پنل تلفنی ممکن نشد (اتصال/گواهی را بررسی کنید).', exception: 'در جستجوی پنل خطایی رخ داد.' };
-/** از افزونه می‌خواهیم همین روز را در پنل تلفنی جستجو کند؛ نتیجه از طریق storage می‌آید و فهرست خودش تازه می‌شود. */
-async function cpSearch(day) {
-  if (cpSearching) return; cpSearching = day; cpErr = null; renderCalls();
-  let r; try { r = await call('PANEL_SEARCH', { jalali: CACalls.jalaliStr(day) }); } catch (e) { r = { ok: false, error: 'exception', detail: String(e && e.message || e) }; }
-  cpSearching = null; if (r && r.ok) cpSearched[day] = Date.now(); else cpErr = { day, ...(r || { error: 'exception' }) };
+const cpKey = () => cpFrom + '_' + cpTo;
+/** از افزونه می‌خواهیم بازه را در پنل تلفنی جستجو کند؛ نتیجه از طریق storage می‌آید و فهرست خودش تازه می‌شود. */
+async function cpSearch() {
+  if (cpSearching) return; const key = cpKey(); cpSearching = key; cpErr = null; renderCalls();
+  let r; try { r = await call('PANEL_SEARCH', { from: CACalls.jalaliStr(cpFrom), to: CACalls.jalaliStr(cpTo) }); } catch (e) { r = { ok: false, error: 'exception', detail: String(e && e.message || e) }; }
+  cpSearching = null; if (r && r.ok) cpSearched[key] = Date.now(); else cpErr = { key, ...(r || { error: 'exception' }) };
   if (tab === 'calls') renderCalls();
+}
+function cpSetRange(f, t, search = true) { if (f > t) [f, t] = [t, f]; cpFrom = f; cpTo = t; cpSel.clear(); cpErr = null; cpCal = null; renderCalls(); if (search && !cpSearched[cpKey()]) setTimeout(cpSearch, 60); }
+function cpPresets(today) {
+  const C = CACalls, j = C.jparts(today), m0 = C.j2g(j.y, j.m, 1), pm = j.m === 1 ? [j.y - 1, 12] : [j.y, j.m - 1];
+  return [['امروز', today, today], ['دیروز', C.shiftDay(today, -1), C.shiftDay(today, -1)], ['۷ روز اخیر', C.shiftDay(today, -6), today], ['این ماه', m0, today], ['ماه قبل', C.j2g(pm[0], pm[1], 1), C.j2g(pm[0], pm[1], C.jMonthLen(pm[0], pm[1]))]];
+}
+function cpCalendar(today) {
+  const C = CACalls, cal = cpCal, box = el('div', 'jc');
+  const hd = el('div', 'jc-hd'); const pv = el('button', 'cp-nav sm', null, { type: 'button', 'aria-label': 'ماه قبل' }), nx = el('button', 'cp-nav sm flip', null, { type: 'button', 'aria-label': 'ماه بعد' });
+  pv.append(icon('arrow')); nx.append(icon('arrow'));
+  const step = (d) => { let m = cal.m + d, y = cal.y; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } cal.m = m; cal.y = y; renderCalls(); };
+  pv.onclick = () => step(-1); nx.onclick = () => step(1);
+  hd.append(pv, el('b', null, `${C.JMONTHS[cal.m - 1]} ${fa.format(cal.y).replace(/٬/g, '')}`), nx); box.append(hd);
+  const g = el('div', 'jc-grid'); ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'].forEach((d, i) => g.append(el('span', 'jc-w' + (i === 6 ? ' fri' : ''), d)));
+  for (let i = 0; i < C.jFirstDow(cal.y, cal.m); i++) g.append(el('span', 'jc-e'));
+  const lo = cal.a, hi = cal.b || cal.a;
+  for (let d = 1; d <= C.jMonthLen(cal.y, cal.m); d++) {
+    const key = C.j2g(cal.y, cal.m, d), b = el('button', 'jc-d', fa.format(d), { type: 'button' });
+    if (key > today) b.disabled = true; if (key === today) b.classList.add('today');
+    if (lo && key >= lo && key <= hi) b.classList.add('in'); if (key === lo) b.classList.add('s'); if (key === hi && cal.b) b.classList.add('e');
+    b.onclick = () => { if (!cal.a || cal.b) { cal.a = key; cal.b = null; } else { cal.b = key; if (cal.b < cal.a) [cal.a, cal.b] = [cal.b, cal.a]; } renderCalls(); };
+    g.append(b);
+  }
+  box.append(g);
+  const ft = el('div', 'jc-ft'); const ok = el('button', 'btn primary sm', cal.a && !cal.b ? 'فقط همین روز' : 'اعمال بازه', { type: 'button' }); ok.disabled = !cal.a;
+  ok.onclick = () => cpSetRange(cal.a, cal.b || cal.a); const cn = el('button', 'btn ghost sm', 'بستن', { type: 'button' }); cn.onclick = () => { cpCal = null; renderCalls(); };
+  ft.append(el('small', null, cal.a ? (cal.b ? `${C.dayShort(cal.a)} تا ${C.dayShort(cal.b)}` : 'روز پایان را انتخاب کنید (یا «فقط همین روز»)') : 'روز شروع را انتخاب کنید'), cn, ok); box.append(ft);
+  return box;
 }
 async function renderCalls() {
   const v = $('#view'); if (!v.querySelector('.cp-day')) v.replaceChildren(skeleton());
@@ -813,49 +843,48 @@ async function renderCalls() {
   if (tab !== 'calls') return;
   const C = CACalls, calls = cfg.calls || {}, jobs = cfg.jobs || {}, minSec = 60, today = C.dayKey(Date.now() / 1000);
   const nm = (e) => C.extName(e, SELLERS, SRV_SELLERS);
-  if (!cpDay) cpDay = today;
-  const first = C.build(calls, cfg.cdr, { minSec });
-  const r = C.build(calls, cfg.cdr, { day: cpDay, ext: cpExt, minSec });
-  const dayExts = C.build(calls, cfg.cdr, { day: cpDay, minSec }).exts;
-  const knownExts = new Set([...Object.keys(C.DEFAULT_EXTS), ...Object.keys(SELLERS), ...Object.keys(SRV_SELLERS || {}), ...Object.keys(dayExts)]);
+  if (!cpFrom) { cpFrom = cpTo = today; }
+  const multi = cpFrom !== cpTo;
+  const r = C.build(calls, cfg.cdr, { from: cpFrom, to: cpTo, ext: cpExt, minSec });
+  const rangeExts = C.build(calls, cfg.cdr, { from: cpFrom, to: cpTo, minSec }).exts;
+  const knownExts = new Set([...Object.keys(C.DEFAULT_EXTS), ...Object.keys(SELLERS), ...Object.keys(SRV_SELLERS || {}), ...Object.keys(rangeExts)]);
   const st = (uid) => { const j = jobs[uid]; if (!j) return null; if (j.state === 'done') return 'done'; if (['queued', 'downloading', 'uploading', 'processing'].includes(j.state)) return 'live'; return j.state === 'error' ? 'err' : null; };
   const canPick = (it) => { const k = st(it.uid); return k !== 'done' && k !== 'live'; };
-  const pick = (d) => { cpDay = d; cpSel.clear(); cpErr = null; renderCalls(); };
   v.replaceChildren();
+  const busy = cpSearching === cpKey();
 
-  /* روز: جلو/عقب + چیپ‌ها + انتخاب تاریخ دلخواه */
-  const nav = el('section', 'cp-day');
-  const prev = el('button', 'cp-nav', null, { type: 'button', 'aria-label': 'روز قبل' }); prev.append(icon('arrow')); prev.onclick = () => pick(C.shiftDay(cpDay, -1));
-  const next = el('button', 'cp-nav flip', null, { type: 'button', 'aria-label': 'روز بعد' }); next.append(icon('arrow')); next.disabled = cpDay >= today; next.onclick = () => pick(C.shiftDay(cpDay, 1));
-  const mid = el('label', 'cp-mid'); const sub = cpSearching === cpDay ? 'در حال جستجو در پنل تلفنی…' : r.total ? `${fa.format(r.total)} تماس قابل‌تحلیل` + (cpExt ? ' · ' + nm(cpExt) : '') : cpSearched[cpDay] ? 'تماس قابل‌تحلیلی پیدا نشد' : 'برای دیدن تماس‌ها جستجو کنید';
-  const pk = el('input', 'cp-date', null, { type: 'date', max: today, value: cpDay, 'aria-label': 'انتخاب تاریخ' }); pk.onchange = () => pk.value && pick(pk.value);
-  mid.append(el('b', null, C.dayLabel(cpDay) + (cpDay === today ? ' (امروز)' : '')), el('small', cpSearching === cpDay ? 'busy' : '', sub), pk);
-  nav.append(prev, mid, next); v.append(nav);
-  const recent = []; for (let i = 0; i < 7; i++) recent.push(C.shiftDay(today, -i));
-  const cnt = Object.fromEntries(first.days.map((d) => [d.day, d.n])); first.days.forEach((d) => { if (!recent.includes(d.day) && recent.length < 14) recent.push(d.day); });
-  const dch = el('div', 'chips cp-chips');
-  recent.sort().reverse().forEach((d) => { const b = el('button', 'fchip' + (cnt[d] ? '' : ' zero'), null, { type: 'button', 'aria-pressed': String(d === cpDay) }); b.append(document.createTextNode(C.dayShort(d))); if (cnt[d]) b.append(el('i', 'cn', fa.format(cnt[d]))); b.onclick = () => pick(d); dch.append(b); });
-  v.append(dch);
+  /* بازه: عنوان + تقویم شمسی */
+  const hero = el('section', 'cp-day');
+  const lab = multi ? `${C.dayShort(cpFrom)} تا ${C.dayShort(cpTo)}` : C.dayLabel(cpFrom) + (cpFrom === today ? ' (امروز)' : '');
+  const sub = busy ? 'در حال جستجو در پنل تلفنی…' : r.total ? `${fa.format(r.total)} تماس قابل‌تحلیل` + (cpExt ? ' · ' + nm(cpExt) : '') : cpSearched[cpKey()] ? 'تماس قابل‌تحلیلی پیدا نشد' : 'برای دیدن تماس‌ها جستجو کنید';
+  const cb = el('button', 'cp-cal', null, { type: 'button', 'aria-label': 'انتخاب بازه با تقویم شمسی', 'aria-expanded': String(!!cpCal) }); cb.append(icon('calendar'));
+  cb.onclick = () => { if (cpCal) cpCal = null; else { const p = C.jparts(cpFrom); cpCal = { y: p.y, m: p.m, a: null, b: null }; } renderCalls(); };
+  const mid = el('div', 'cp-mid'); mid.append(el('small', 'cp-cap', 'بازه‌ی زمانی'), el('b', null, lab + ' ' + fa.format(C.jparts(cpTo).y).replace(/٬/g, '')), el('small', busy ? 'busy' : '', sub));
+  hero.append(cb, mid); v.append(hero);
+  if (cpCal) v.append(cpCalendar(today));
+  const pre = el('div', 'cp-presets');
+  cpPresets(today).forEach(([t, f, e]) => { const b = el('button', 'fchip', t, { type: 'button', 'aria-pressed': String(cpFrom === f && cpTo === e) }); b.onclick = () => cpSetRange(f, e); pre.append(b); });
+  v.append(pre);
 
   /* جستجو در پنل */
   const sb = el('div', 'cp-search');
-  const go = el('button', 'btn primary', null, { type: 'button' }); go.disabled = !!cpSearching; go.append(icon(cpSearching ? 'clock' : 'refresh'), document.createTextNode(cpSearching ? 'در حال جستجو…' : (cpSearched[cpDay] ? 'به‌روزرسانی از پنل تلفنی' : 'جستجوی این روز در پنل تلفنی'))); go.onclick = () => cpSearch(cpDay);
-  sb.append(go); if (cpSearching) sb.append(el('div', 'cp-prog')); v.append(sb);
-  if (cpErr && cpErr.day === cpDay) {
+  const go = el('button', 'btn primary', null, { type: 'button' }); go.disabled = !!cpSearching; go.append(icon(busy ? 'clock' : 'refresh'), document.createTextNode(busy ? 'در حال جستجو…' : (cpSearched[cpKey()] ? 'به‌روزرسانی از پنل تلفنی' : 'جستجوی این بازه در پنل تلفنی'))); go.onclick = () => cpSearch();
+  sb.append(go); if (busy) sb.append(el('div', 'cp-prog')); v.append(sb);
+  if (cpErr && cpErr.key === cpKey()) {
     const eb = el('div', 'cp-err'); eb.append(el('b', null, CP_ERR[cpErr.error] || 'جستجو ناموفق بود.'));
-    if (cpErr.form) { const d = el('details'); d.append(el('summary', null, 'جزئیات فنی (برای ارسال به سازنده)')); const pre = el('pre', 'ltr', JSON.stringify(cpErr.form, null, 1)); const cp = el('button', 'btn sm', 'کپی'); cp.type = 'button'; cp.onclick = () => navigator.clipboard.writeText(pre.textContent).then(() => toast('کپی شد.')); d.append(cp, pre); eb.append(d); }
+    if (cpErr.form) { const d = el('details'); d.append(el('summary', null, 'جزئیات فنی (برای ارسال به سازنده)')); const pr = el('pre', 'ltr', JSON.stringify(cpErr.form, null, 1)); const cp = el('button', 'btn sm', 'کپی'); cp.type = 'button'; cp.onclick = () => navigator.clipboard.writeText(pr.textContent).then(() => toast('کپی شد.')); d.append(cp, pr); eb.append(d); }
     else if (cpErr.detail) eb.append(el('small', 'ltr', cpErr.detail));
     v.append(eb);
   }
-  if (!cpSearched[cpDay] && !cpSearching && (!r.total || cpDay === today) && !(cpErr && cpErr.day === cpDay)) { setTimeout(() => { if (tab === 'calls' && !cpSearching && cpDay && !cpSearched[cpDay]) cpSearch(cpDay); }, 150); }
+  if (!cpSearched[cpKey()] && !cpSearching && !r.total && !(cpErr && cpErr.key === cpKey())) setTimeout(() => { if (tab === 'calls' && !cpSearching && !cpSearched[cpKey()]) cpSearch(); }, 150);
 
   /* داخلی */
   v.append(secHead('user', 'کارشناس (داخلی)'));
-  const ech = el('div', 'chips cp-chips'); const totalDay = Object.values(dayExts).reduce((a, b) => a + b, 0);
-  const mkE = (key, label, n) => { const b = el('button', 'fchip' + (n ? '' : ' zero'), null, { type: 'button', 'aria-pressed': String((cpExt || null) === key) }); b.append(document.createTextNode(label), el('i', 'cn', fa.format(n))); b.onclick = () => { cpExt = key; cpSel.clear(); renderCalls(); }; return b; };
-  ech.append(mkE(null, 'همه', totalDay));
-  [...knownExts].filter((e) => e !== '—').sort((a, b) => (dayExts[b] || 0) - (dayExts[a] || 0) || Number(a) - Number(b)).forEach((e) => ech.append(mkE(e, nm(e) + ' · ' + e, dayExts[e] || 0)));
-  if (dayExts['—']) ech.append(mkE('—', 'نامشخص', dayExts['—']));
+  const ech = el('div', 'cp-exts'); const totalAll = Object.values(rangeExts).reduce((a, b) => a + b, 0);
+  const mkE = (key, label, n) => { const b = el('button', 'ex' + (n ? '' : ' zero'), null, { type: 'button', 'aria-pressed': String((cpExt || null) === key) }); b.append(el('span', 'ex-n', fa.format(n)), el('span', 'ex-t', label)); b.onclick = () => { cpExt = key; cpSel.clear(); renderCalls(); }; return b; };
+  ech.append(mkE(null, 'همه', totalAll));
+  [...knownExts].filter((e) => e !== '—').sort((a, b) => (rangeExts[b] || 0) - (rangeExts[a] || 0) || Number(a) - Number(b)).forEach((e) => ech.append(mkE(e, nm(e).replace(/^داخلی\s*/, 'داخلی ') + (nm(e).includes(e) ? '' : ' · ' + e), rangeExts[e] || 0)));
+  if (rangeExts['—']) ech.append(mkE('—', 'نامشخص', rangeExts['—']));
   v.append(ech);
 
   /* آمار */
@@ -901,7 +930,7 @@ async function renderCalls() {
       const body = el('div', 'cc-body'); const top = el('div', 'cc-top'); top.append(el('b', 'ltr cc-num', it.num || '—'));
       if (k2) top.append(el('span', 'q-pill ' + { done: 'ok', live: 'live', err: 'err' }[k2], { done: 'تحلیل شد', live: 'در صف', err: 'ناموفق' }[k2]));
       const meta = el('div', 'cc-meta'); const chip = (i2, t, cls) => { const m = el('span', 'mc' + (cls ? ' ' + cls : '')); m.append(icon(i2), document.createTextNode(t)); return m; };
-      meta.append(chip('user', nm(it.ext)), chip('clock', C.clock(it.ts)));
+      meta.append(chip('user', nm(it.ext)), chip('clock', (multi ? C.dayShort(it.day) + ' · ' : '') + C.clock(it.ts)));
       const dirB = chip('arrow', it.row.direction === 'in' ? 'ورودی' : 'خروجی', it.row.direction === 'in' ? 'in' : 'out'); top.insertBefore(dirB, top.firstChild.nextSibling);
       body.append(top, meta);
       const du = el('div', 'cc-du'); du.append(el('b', null, mmss(it.talk)), el('small', null, 'دقیقه'));
@@ -913,9 +942,9 @@ async function renderCalls() {
     });
     v.append(stack);
   });
-  if (!any && !cpSearching && cpSearched[cpDay]) v.append(empty('pick', 'تماسی برای نمایش نیست', cpExt ? 'برای این کارشناس در این روز تماس پاسخ‌داده‌شده‌ی بالای یک دقیقه پیدا نشد. «همه» را بزنید یا روز دیگری را انتخاب کنید.' : 'در این روز تماس پاسخ‌داده‌شده‌ی بالای یک دقیقه‌ای پیدا نشد.'));
+  if (!any && !cpSearching && cpSearched[cpKey()]) v.append(empty('pick', 'تماسی برای نمایش نیست', cpExt ? 'برای این کارشناس در این بازه تماس پاسخ‌داده‌شده‌ی بالای یک دقیقه پیدا نشد. «همه» را بزنید یا روز دیگری را انتخاب کنید.' : 'در این بازه تماس پاسخ‌داده‌شده‌ی بالای یک دقیقه‌ای پیدا نشد.'));
   v.append(bar); upBar();
-  v.append(el('p', 'cp-note', 'با انتخاب روز، افزونه خودش آن را در صفحه‌ی «ضبط مکالمات» پنل تلفنی جستجو می‌کند (یک تب پنل باز می‌شود). فقط تماس‌های پاسخ‌داده‌شده‌ی بالای یک دقیقه و غیرداخلی نمایش داده می‌شوند.'));
+  v.append(el('p', 'cp-note', 'با انتخاب بازه، افزونه خودش آن را در صفحه‌ی «ضبط مکالمات» پنل تلفنی جستجو می‌کند (یک تب پنل باز می‌شود). فقط تماس‌های پاسخ‌داده‌شده‌ی بالای یک دقیقه و غیرداخلی نمایش داده می‌شوند.'));
 }
 
 const TABS = [['analysis', 'تحلیل', 'analysis'], ['queue', 'صف', 'queue'], ['history', 'تاریخچه', 'history'], ['attention', 'توجه', 'alert'], ['compare', 'مقایسه', 'compare'], ['calls', 'انتخاب', 'pick']];

@@ -79,7 +79,7 @@ async function tabComplete(tabId, maxMs = 25000) {
   return false;
 }
 /** پنل کناری از ما می‌خواهد روز مشخصی را در «ضبط مکالمات» پنل جستجو کنیم؛ نتیجه را content script در storage می‌نویسد. */
-async function panelSearch(jalali) {
+async function panelSearch(from, to) {
   const s = await chrome.storage.local.get('panelOrigin');
   let origin; try { origin = new URL(s.panelOrigin || 'https://192.168.139.15').origin; } catch (_) { origin = 'https://192.168.139.15'; }
   const url = origin + '/index.php?menu=monitoring';
@@ -90,7 +90,7 @@ async function panelSearch(jalali) {
     else if (!/[?&]menu=monitoring/.test(tab.url || '')) { await chrome.tabs.update(tab.id, { url }); await tabComplete(tab.id); }
   } catch (e) { return { ok: false, error: 'open_failed', detail: String(e && e.message || e) }; }
   await sleep(1500);
-  const send = () => chrome.tabs.sendMessage(tab.id, { type: 'CA_SEARCH', jalali }).catch((e) => ({ ok: false, error: /port closed|message channel closed/i.test(String(e && e.message)) ? 'navigated' : 'no_content', detail: String(e && e.message || e) }));
+  const send = () => chrome.tabs.sendMessage(tab.id, { type: 'CA_SEARCH', from, to }).catch((e) => ({ ok: false, error: /port closed|message channel closed/i.test(String(e && e.message)) ? 'navigated' : 'no_content', detail: String(e && e.message || e) }));
   let r = await send();
   if (r.error === 'no_content') { try { await chrome.tabs.reload(tab.id); await tabComplete(tab.id); await sleep(1500); r = await send(); } catch (_) { /* */ } }
   if (r.error === 'navigated') { await tabComplete(tab.id); await sleep(3500); r = { ok: true, navigated: true }; }
@@ -292,7 +292,7 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
         catch (e) { return { error: e.userMessage, code: e.code }; }
       }
       case 'API': try { return { data: await api(msg.path, msg.init) }; } catch (e) { return { error: e.userMessage, code: e.code }; }
-      case 'PANEL_SEARCH': return panelSearch(String(msg.jalali || ''));
+      case 'PANEL_SEARCH': return panelSearch(String(msg.from || ''), String(msg.to || ''));
       case 'OPEN_PANEL': await chrome.sidePanel.open({ tabId: sender.tab.id }); return { ok: true };
       default: return { error: 'unknown' };
     }
