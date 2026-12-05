@@ -40,6 +40,8 @@ const ICONS = {
   refresh: ['M20 11a8 8 0 1 0-2 6', 'M20 5v6h-6'],
   swap: ['M7 7h13', 'M16 3l4 4-4 4', 'M17 17H4', 'M8 13l-4 4 4 4'],
   chevron: ['M6 9l6 6 6-6'],
+  trash: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13'],
+  x: ['M6 6l12 12', 'M18 6L6 18'],
   doc: ['M7 3h8l4 4v14H7z', 'M15 3v4h4', 'M10 12h6', 'M10 16h6'],
   bell: ['M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z', 'M10 21h4'],
   trend: ['M3 17l6-6 4 4 8-8', 'M15 7h6v6'],
@@ -464,29 +466,37 @@ async function renderQueue() {
   updateBadge(items.filter(([, j]) => live(j)).length);
   if (!items.length) { v.append(empty('queue', 'صف خالی است', 'در صفحه‌ی مکالمات پنل، چند تماس را انتخاب کنید و «تحلیل» را بزنید.')); return; }
   const errCount = items.filter(([, j]) => j.state === 'error').length, doneCount = items.filter(([, j]) => j.state === 'done' || j.state === 'cancelled').length;
+  const nLive = items.filter(([, j]) => live(j)).length, nDone = items.filter(([, j]) => j.state === 'done').length;
+  const hero = el('div', 'q-sum'); [['در حال انجام', nLive, 'clock', 'teal'], ['موفق', nDone, 'check', 'green'], ['خطا', errCount, 'alert', 'red']].forEach(([k, x, ic, tone]) => { const t = el('div', 'q-tile ' + tone + (x ? ' has' : '')); const i = el('span', 'ti'); i.append(icon(ic)); t.append(i, el('b', null, fa.format(x)), el('small', null, k)); hero.append(t); }); v.append(hero);
   if (errCount || doneCount) {
-    const bar = el('div', 'btns');
-    if (errCount) { const b = el('button', 'btn sm'); b.append(icon('refresh'), document.createTextNode(`تلاش مجدد خطاها (${fa.format(errCount)})`)); b.onclick = () => call('RETRY_ALL').then(() => toast('خطاها دوباره به صف رفتند')); bar.append(b); }
-    if (doneCount) { const b = el('button', 'btn sm', `پاک‌کردن تمام‌شده‌ها (${fa.format(doneCount)})`); b.onclick = () => call('CLEAR_FINISHED').then(() => renderQueue()); bar.append(b); }
+    const bar = el('div', 'q-bar');
+    if (errCount) { const b = el('button', 'btn sm primary'); b.append(icon('refresh'), document.createTextNode(`تلاش مجدد خطاها (${fa.format(errCount)})`)); b.onclick = () => call('RETRY_ALL').then(() => toast('خطاها دوباره به صف رفتند')); bar.append(b); }
+    if (doneCount) { const b = el('button', 'btn sm'); b.append(icon('trash'), document.createTextNode(`پاک‌کردن تمام‌شده‌ها (${fa.format(doneCount)})`)); b.onclick = () => call('CLEAR_FINISHED').then(() => renderQueue()); bar.append(b); }
     v.append(bar);
   }
-  const group = (title, arr) => {
-    if (!arr.length) return; v.append(secHead('queue', title)); const l = el('div', 'list');
+  const group = (title, arr, ic) => {
+    if (!arr.length) return; v.append(secHead(ic || 'queue', title)); const l = el('div', 'fstack');
     arr.forEach(([uid, j]) => {
-      const it = el('div', 'item'); it.style.alignItems = 'flex-start'; const g = el('div', 'grow');
-      const stateText = { queued: 'در صف انتظار', downloading: 'در حال دانلود از پنل', uploading: 'در حال ارسال به سرور', processing: 'در حال پردازش', done: 'انجام شد', error: j.error || 'خطا', cancelled: 'لغو شد' }[j.state] || j.state;
-      const top = el('div', 'nm'); top.append(el('span', 'ltr', j.meta?.dst || uid)); g.append(top, el('span', 'sb' + (j.state === 'error' ? ' err' : ''), stateText));
+      const tone = j.state === 'error' ? 'err' : j.state === 'done' ? 'ok' : j.state === 'cancelled' ? 'mute' : 'live';
+      const it = el('div', 'qcard ' + tone); const hd = el('div', 'q-h');
+      const si = el('span', 'q-ic'); si.append(icon({ err: 'alert', ok: 'check', mute: 'x', live: 'clock' }[tone] || 'clock'));
+      const nm = el('div', 'q-nm'); const mt = el('div', 'ec-meta');
+      mt.append(el('span', 'mc ltr', j.meta?.dst || uid)); if (j.meta?.extension) mt.append(el('span', 'mc who', 'داخلی ' + j.meta.extension)); if (j.meta?.date) mt.append(el('span', 'mc', j.meta.date + (j.meta.time ? ' · ' + j.meta.time : '')));
+      const stateText = { queued: 'در صف انتظار', downloading: 'در حال دانلود از پنل', uploading: 'در حال ارسال به سرور', processing: 'در حال پردازش', done: 'تحلیل انجام شد', error: 'ناموفق', cancelled: 'لغو شد' }[j.state] || j.state;
+      nm.append(el('b', null, stateText), mt); hd.append(si, nm); it.append(hd);
+      if (j.state === 'error' && j.error) { const er = String(j.error); it.append(el('p', 'q-err', er.length > 90 ? er.slice(0, 88) + '…' : er, { title: er })); }
+      const g = el('div', 'q-steps'); it.append(g);
       if (live(j)) { const idx = { queued: -1, downloading: 0, uploading: 1, processing: { preprocessing: 2, transcribing: 3, analyzing: 4 }[j.serverStatus] ?? 2 }[j.state]; const st = el('div', 'steps', null, { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 5, 'aria-valuenow': Math.max(0, idx), 'aria-label': 'مرحله‌ی پردازش' }); STEPS.forEach((s, i) => { const d = el('div', i < idx ? 'on' : i === idx ? 'cur' : ''); d.append(el('i'), document.createTextNode(s)); st.append(d); }); g.append(st); }
-      it.append(g);
-      const mkb = (t, fn, cls) => { const b = el('button', 'btn sm ' + (cls || ''), t); b.onclick = fn; return b; };
-      if (j.state === 'done') it.append(mkb('مشاهده', () => { chrome.storage.local.set({ focusUid: uid }); setTab('analysis'); }, 'primary'));
-      else if (j.state === 'error') it.append(mkb('تلاش دوباره', () => call('RETRY', { uniqueId: uid })));
-      else if (live(j)) { it.append(mkb('مشاهده‌ی زنده', () => { chrome.storage.local.set({ focusUid: uid }).then(() => setTab('analysis')); }, 'primary'), mkb('لغو', () => call('CANCEL', { uniqueId: uid }))); }
+      const act = el('div', 'q-act'); const mkb = (t, fn, cls, ic2) => { const b = el('button', 'btn sm ' + (cls || '')); if (ic2) b.append(icon(ic2)); b.append(document.createTextNode(t)); b.onclick = fn; return b; };
+      if (j.state === 'done') act.append(mkb('مشاهده‌ی تحلیل', () => { chrome.storage.local.set({ focusUid: uid }); setTab('analysis'); }, 'primary', 'eye'));
+      else if (j.state === 'error') act.append(mkb('تلاش دوباره', () => call('RETRY', { uniqueId: uid }), 'primary', 'refresh'));
+      else if (live(j)) act.append(mkb('مشاهده‌ی زنده', () => { chrome.storage.local.set({ focusUid: uid }).then(() => setTab('analysis')); }, 'primary', 'eye'), mkb('لغو', () => call('CANCEL', { uniqueId: uid })));
+      if (act.children.length) it.append(act);
       l.append(it);
     }); v.append(l);
   };
-  group('در حال انجام', items.filter(([, j]) => live(j)));
-  group('تمام‌شده و خطادار', items.filter(([, j]) => !live(j)));
+  group('در حال انجام', items.filter(([, j]) => live(j)), 'clock');
+  group('تمام‌شده و خطادار', items.filter(([, j]) => !live(j)), 'history');
 }
 function updateBadge(n) { const b = document.querySelector('#tab-queue .badge'); if (b) { b.hidden = !n; b.textContent = fa.format(n); } }
 

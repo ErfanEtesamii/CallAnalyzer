@@ -821,3 +821,22 @@ html,body{overflow-x:hidden}
 .fu-act{display:flex;gap:8px;align-items:center}
 .fu-done{flex:1;justify-content:center;box-shadow:0 6px 14px -6px rgba(10,111,99,.6)}
 .fcard.fu .ib{width:40px;height:40px}
+
+/* ===== صف ===== */
+.q-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.q-tile{display:grid;justify-items:center;gap:2px;padding:12px 6px 10px;border-radius:18px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-1)}
+.q-tile .ti{display:grid;place-items:center;width:32px;height:32px;border-radius:12px;background:var(--surface-2,#f1f4f6);color:var(--ink-3,#788);margin-bottom:3px}.q-tile .ti svg{width:17px;height:17px}
+.q-tile b{font-family:var(--font-serif);font-size:24px;line-height:1.2}.q-tile small{font-size:11px;color:var(--ink-3,#788)}
+.q-tile.has.teal .ti{background:#e0f3f1;color:#0f8a80}.q-tile.has.green .ti{background:#e3f5ec;color:#1b8a5a}.q-tile.has.red .ti{background:#fdecea;color:#cc3e39}
+.q-bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.q-bar .btn{flex:1;justify-content:center;white-space:nowrap}
+.qcard{position:relative;overflow:hidden;display:grid;gap:10px;padding:13px 14px;border-radius:18px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-1);animation:rise .35s ease both}
+.qcard::before{content:"";position:absolute;inset-block:0;inset-inline-end:0;width:5px;background:#9aa4b0}
+.qcard.ok::before{background:linear-gradient(180deg,#37b98a,#1b8a5a)}.qcard.err::before{background:linear-gradient(180deg,#e8837e,#cc3e39)}.qcard.live::before{background:linear-gradient(180deg,#37b9a7,#14919b)}
+.q-h{display:flex;align-items:center;gap:11px}
+.q-ic{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:13px;background:var(--surface-2,#eef1f4);color:#6b7785}.q-ic svg{width:18px;height:18px}
+.qcard.ok .q-ic{background:#e3f5ec;color:#1b8a5a}.qcard.err .q-ic{background:#fdecea;color:#cc3e39}.qcard.live .q-ic{background:#e0f3f1;color:#0f8a80}
+.q-nm{flex:1;min-width:0;display:grid;gap:4px}.q-nm>b{font-size:14px}.qcard.err .q-nm>b{color:#8f2b27}
+.q-nm .ec-meta{margin:0}
+.q-err{margin:0;font-size:12px;line-height:1.8;padding:7px 10px;border-radius:11px;background:#fdf1f0;border:1px dashed #efc7c3;color:#7a2d29}
+.q-steps:empty{display:none}
+.q-act{display:flex;gap:8px}.q-act .btn{flex:1;justify-content:center}
