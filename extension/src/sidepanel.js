@@ -713,7 +713,9 @@ function drawWallet(d) {
   body.append(grid);
   const note = el('div', 'wl-note'); note.append(icon(d.blocked ? 'alert' : 'bulb'), el('span', null, d.blocked ? 'اعتبار تمام شده است. حساب را شارژ کنید، سپس روی تحلیل‌های ناموفق «تحلیل مجدد» بزنید.' : (rc ? 'هزینه‌ی هر تماس از افت واقعی موجودی (میانگین ' + fa.format(rc.n) + ' تماس) حساب شده است.' : 'هنوز هزینه‌ی واقعی اندازه‌گیری نشده؛ تعداد تماس با فرض یک سنت حساب شده است. بعد از چند تحلیل، عدد واقعی می‌آید.'))); body.append(note);
   head.onclick = () => { walletOpen = !walletOpen; box.classList.toggle('open', walletOpen); head.setAttribute('aria-expanded', String(walletOpen)); head.querySelector('.wl-more').textContent = walletOpen ? 'بستن جزئیات' : 'جزئیات'; chrome.storage.local.set({ walletOpen }); };
-  box.replaceChildren(head, body);
+  const rf = el('button', 'wl-refresh', null, { title: 'دریافت دوباره‌ی موجودی', 'aria-label': 'به‌روزرسانی موجودی' }); rf.append(icon('refresh'));
+  rf.onclick = async (e) => { e.stopPropagation(); rf.classList.add('spin'); rf.disabled = true; const cr = await api('/api/v1/credit?fresh=1'); rf.classList.remove('spin'); rf.disabled = false; if (cr.error) { toast(cr.error); return; } drawWallet(cr.data || null); toast('موجودی به‌روز شد'); };
+  box.replaceChildren(head, body, rf);
 }
 async function refreshConn() {
   const r = await api('/health'); const c = $('#conn');

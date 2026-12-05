@@ -42,6 +42,8 @@ with sync_playwright() as p:
     check("wallet: real cost shown", "هزینه‌ی واقعی" in wt)
     check("wallet: remaining uses real cost", "۷۳۷" in wt)
 
+    pg.locator(".wl-refresh").click(); pg.wait_for_timeout(400)
+    check("wallet: refresh button redraws", pg.locator("#wallet:not([hidden])").count() == 1 and "حساب API" in pg.inner_text("#wallet"))
     pg.goto(URL + "?blocked=1"); pg.wait_for_selector("#wallet:not([hidden])", timeout=8000)
     check("wallet: blocked state", pg.locator("#wallet.bad, #wallet [class*=bad], #wallet [class*=blocked]").count() > 0 or "تمام" in pg.inner_text("#wallet"))
 

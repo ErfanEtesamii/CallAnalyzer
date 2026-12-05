@@ -738,3 +738,9 @@ html,body{overflow-x:hidden}
 .fcard.errc .ec-h{font-size:12.5px;line-height:1.9;margin:0;padding:8px 11px;border-radius:12px;background:rgba(255,255,255,.7);border:1px dashed #efc7c3}
 .fcard.errc .btns{display:grid;grid-template-columns:1.4fr 1fr;gap:8px}
 .fcard.errc .btn{justify-content:center;white-space:nowrap}
+.wallet{position:relative}
+.wl-refresh{position:absolute;inset-inline-start:10px;top:10px;z-index:3;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.16);color:inherit;cursor:pointer;backdrop-filter:blur(6px);transition:background .2s,transform .2s}
+.wl-refresh:hover{background:rgba(255,255,255,.28)}.wl-refresh svg{width:15px;height:15px}
+.wl-refresh.spin svg{animation:wlspin .8s linear infinite}
+@keyframes wlspin{to{transform:rotate(360deg)}}
+.wl-head{padding-inline-start:46px}

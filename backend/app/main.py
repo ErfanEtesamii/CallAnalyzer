@@ -202,17 +202,19 @@ def create_app(settings: Settings | None = None, llm=None, stt_factory=None) -> 
         return a
 
     @app.get("/api/v1/credit")
-    async def credit(_: str = Depends(auth)):
+    async def credit(fresh: int = 0, _: str = Depends(auth)):
         """وضعیت اعتبار: مصرف تخمینی امروز/۳۰ روز، و اگر MONTHLY_CREDIT_USD تنظیم باشد باقی‌مانده‌ی تخمینی؛ همراه آخرین خطای سهمیه."""
         import time as _t
         day, month = db.spend_today(), db.q("SELECT COALESCE(SUM(cost_estimate),0) s FROM usage_log WHERE created_at>=?", (_t.time() - 30 * 86400,))[0]["s"]
         total = float(os.environ.get("CREDIT_TOPUP_USD") or 0) or None
         spent_since = db.q("SELECT COALESCE(SUM(cost_estimate),0) s FROM usage_log WHERE created_at>=?", (float(os.environ.get("CREDIT_TOPUP_TS") or 0),))[0]["s"] if total else None
         from app.credit import fetch_balance
-        bal = await fetch_balance(s.llm_base_url, s.deepseek_api_key) if s.llm_provider == "deepseek" else None
+        bal = await fetch_balance(s.llm_base_url, s.deepseek_api_key, ttl=0 if fresh else 15) if s.llm_provider == "deepseek" else None
         st = CREDIT.state()
         if bal is not None:  # موجودی زنده معتبرتر از حدس است: زیر حداقل لازم برای یک تحلیل (~۰٫۰۱) یعنی مسدود
             st["blocked"] = bal["balance_usd"] < 0.01
+            if not st["blocked"]:
+                CREDIT.note_ok()  # شارژ شده؛ وضعیت «مسدود» قدیمی پاک شود
             st["remaining_usd"] = bal["balance_usd"]
         rc = db.q("SELECT cost_real FROM call_cost ORDER BY created_at DESC LIMIT 30")
         real = {"avg": round(sum(r["cost_real"] for r in rc) / len(rc), 5), "n": len(rc)} if rc else None
