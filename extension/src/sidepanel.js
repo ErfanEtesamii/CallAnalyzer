@@ -866,17 +866,24 @@ async function renderCalls() {
     const pickable = list.filter(canPick), allOn = pickable.length && pickable.every((i) => cpSel.has(i.uid));
     const toggle = el('button', 'btn sm ghost', allOn ? 'لغو انتخاب گروه' : `انتخاب همه (${fa.format(pickable.length)})`); toggle.disabled = !pickable.length;
     toggle.onclick = () => { pickable.forEach((i) => (allOn ? cpSel.delete(i.uid) : cpSel.add(i.uid))); renderCalls(); };
-    v.append(secHead(ic, title, toggle));
+    const gh = el('div', 'cp-gh ' + k); const gi = el('span', 'cp-gi'); gi.append(icon(ic));
+    const gt = el('div', 'cp-gt'); gt.append(el('b', null, title), el('small', null, `${fa.format(list.length)} تماس · ${fa.format(Math.round(list.reduce((a, i) => a + i.talk, 0) / 60))} دقیقه`));
+    gh.append(gi, gt, toggle); v.append(gh);
     const stack = el('div', 'fstack');
     list.forEach((it) => {
       const k2 = st(it.uid), on = cpSel.has(it.uid), dis = !canPick(it);
-      const c = el('button', 'cc' + (on ? ' on' : '') + (dis ? ' dis' : ''), null, { type: 'button', role: 'checkbox', 'aria-checked': String(on), ...(dis ? { disabled: '' } : {}) });
+      const c = el('button', 'cc ' + k + (on ? ' on' : '') + (dis ? ' dis' : ''), null, { type: 'button', role: 'checkbox', 'aria-checked': String(on), ...(dis ? { disabled: '' } : {}) });
       const box = el('span', 'cc-box'); box.append(icon('check'));
-      const body = el('div', 'cc-body'); const top = el('div', 'cc-top'); top.append(el('b', 'ltr cc-num', it.num || '—'), el('span', 'cc-time', C.clock(it.ts)));
-      const meta = el('div', 'cc-meta'); meta.append(el('span', 'mc', mmss(it.talk) + ' دقیقه'), el('span', 'mc', it.row.direction === 'in' ? 'ورودی' : 'خروجی'), el('span', 'mc', nm(it.ext)));
+      const av = el('span', 'cc-av'); av.append(icon(ic));
+      const body = el('div', 'cc-body'); const top = el('div', 'cc-top'); top.append(el('b', 'ltr cc-num', it.num || '—'));
+      if (k2) top.append(el('span', 'q-pill ' + { done: 'ok', live: 'live', err: 'err' }[k2], { done: 'تحلیل شد', live: 'در صف', err: 'ناموفق' }[k2]));
+      const meta = el('div', 'cc-meta'); const chip = (i2, t, cls) => { const m = el('span', 'mc' + (cls ? ' ' + cls : '')); m.append(icon(i2), document.createTextNode(t)); return m; };
+      meta.append(chip('user', nm(it.ext)), chip('clock', C.clock(it.ts)));
+      const dirB = chip('arrow', it.row.direction === 'in' ? 'ورودی' : 'خروجی', it.row.direction === 'in' ? 'in' : 'out'); top.insertBefore(dirB, top.firstChild.nextSibling);
       body.append(top, meta);
-      c.append(box, body);
-      if (k2) c.append(el('span', 'q-pill ' + { done: 'ok', live: 'live', err: 'err' }[k2], { done: 'تحلیل شد', live: 'در صف/در حال تحلیل', err: 'ناموفق' }[k2]));
+      const du = el('div', 'cc-du'); du.append(el('b', null, mmss(it.talk)), el('small', null, 'دقیقه'));
+      const bar2 = el('i', 'cc-bar'); bar2.style.setProperty('--w', Math.min(100, Math.round(it.talk / 6)) + '%'); du.append(bar2);
+      c.append(box, av, body, du);
       if (k2 === 'done') { c.disabled = false; c.classList.add('dis'); c.onclick = () => { chrome.storage.local.set({ focusUid: it.uid }).then(() => setTab('analysis')); }; c.removeAttribute('role'); }
       else if (!dis) c.onclick = () => { on ? cpSel.delete(it.uid) : cpSel.add(it.uid); c.classList.toggle('on', !on); c.setAttribute('aria-checked', String(!on)); upBar(); };
       stack.append(c);
