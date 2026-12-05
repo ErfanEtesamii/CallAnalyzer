@@ -805,7 +805,7 @@ const cpKey = () => cpFrom + '_' + cpTo;
 async function cpSearch() {
   if (cpSearching) return; const key = cpKey(); cpSearching = key; cpErr = null; renderCalls();
   let r; try { r = await call('PANEL_SEARCH', { from: CACalls.jalaliStr(cpFrom), to: CACalls.jalaliStr(cpTo) }); } catch (e) { r = { ok: false, error: 'exception', detail: String(e && e.message || e) }; }
-  cpSearching = null; if (r && r.ok) cpSearched[key] = Date.now(); else cpErr = { key, ...(r || { error: 'exception' }) };
+  cpSearching = null; if (r && r.ok) cpSearched[key] = { t: Date.now(), n: r.n }; else cpErr = { key, ...(r || { error: 'exception' }) };
   if (tab === 'calls') renderCalls();
 }
 function cpSetRange(f, t, search = true) { if (f > t) [f, t] = [t, f]; cpFrom = f; cpTo = t; cpSel.clear(); cpErr = null; cpCal = null; renderCalls(); if (search && !cpSearched[cpKey()]) setTimeout(cpSearch, 60); }
@@ -856,7 +856,7 @@ async function renderCalls() {
   /* بازه: عنوان + تقویم شمسی */
   const hero = el('section', 'cp-day');
   const lab = multi ? `${C.dayShort(cpFrom)} تا ${C.dayShort(cpTo)}` : C.dayLabel(cpFrom) + (cpFrom === today ? ' (امروز)' : '');
-  const sub = busy ? 'در حال جستجو در پنل تلفنی…' : r.total ? `${fa.format(r.total)} تماس قابل‌تحلیل` + (cpExt ? ' · ' + nm(cpExt) : '') : cpSearched[cpKey()] ? 'تماس قابل‌تحلیلی پیدا نشد' : 'برای دیدن تماس‌ها جستجو کنید';
+  const sub = busy ? 'در حال جستجو در پنل تلفنی…' : r.total ? `${fa.format(r.total)} تماس قابل‌تحلیل` + (cpSearched[cpKey()] && cpSearched[cpKey()].n != null ? ` از ${fa.format(cpSearched[cpKey()].n)} ضبط` : '') + (cpExt ? ' · ' + nm(cpExt) : '') : cpSearched[cpKey()] ? 'تماس قابل‌تحلیلی پیدا نشد' + (cpSearched[cpKey()].n != null ? ` (${fa.format(cpSearched[cpKey()].n)} ضبط از پنل خوانده شد)` : '') : 'برای دیدن تماس‌ها جستجو کنید';
   const cb = el('button', 'cp-cal', null, { type: 'button', 'aria-label': 'انتخاب بازه با تقویم شمسی', 'aria-expanded': String(!!cpCal) }); cb.append(icon('calendar'));
   cb.onclick = () => { if (cpCal) cpCal = null; else { const p = C.jparts(cpFrom); cpCal = { y: p.y, m: p.m, a: null, b: null }; } renderCalls(); };
   const mid = el('div', 'cp-mid'); mid.append(el('small', 'cp-cap', 'بازه‌ی زمانی'), el('b', null, lab + ' ' + fa.format(C.jparts(cpTo).y).replace(/٬/g, '')), el('small', busy ? 'busy' : '', sub));
