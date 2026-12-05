@@ -15,6 +15,8 @@ bash setup.sh
 ```
 
 ## روی هر سیستم (ویندوز + Chrome، بدون ادمین، حدود ۱ دقیقه)
+**ساده‌ترین راه:** `CallAnalyzer-Setup.exe` را اجرا و «نصب» را بزنید؛ سپس در کروم فقط Developer mode ← Load unpacked ← `Ctrl+V`. (در صورت هشدار SmartScreen: More info ← Run anyway.) روش دستی زیر هم همچنان کار می‌کند:
+
 1. زیپ را باز کنید و `install-client.bat` را دوبار کلیک کنید (اکستنشن را از سرور می‌گیرد و همگام‌ساز خودکار را برای همین کاربر ثبت می‌کند).
 2. فقط یک‌بار در `chrome://extensions`: **Developer mode** ← **Load unpacked** ← `Ctrl+V` ← **Select Folder**.
 
