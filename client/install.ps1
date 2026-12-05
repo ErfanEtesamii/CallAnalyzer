@@ -60,7 +60,8 @@ if (-not (Test-Path (Join-Path $Ext 'manifest.json'))) {
 # همگام‌ساز خودکار
 Remove-Autostart
 $vbs = Join-Path $Root 'sync.vbs'
-$tr  = "wscript.exe //B //Nologo `"$vbs`""
+# PowerShell 5.1 quote‌ها را هنگام پاس دادن به schtasks.exe حذف می‌کند؛ با \" می‌مانند تا مسیرِ دارای فاصله (نام کاربری با فاصله) خراب نشود.
+$tr  = "wscript.exe //B //Nologo \`"$vbs\`""
 Invoke-Native { schtasks.exe /Create /F /SC MINUTE /MO 3 /TN $Task /TR $tr }
 if ($LASTEXITCODE -eq 0) { Write-Host 'همگام‌ساز خودکار ثبت شد (Task Scheduler، هر ۳ دقیقه).' }
 else {
