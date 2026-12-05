@@ -639,13 +639,31 @@ async function renderAttention() {
     const tg = el('span', 'lc-tag'); tg.append(icon('bulb'), document.createTextNode(tag)); info.append(top, mt, tg);
     c.append(ring, info, icon('chevron', 'lc-go')); c.onclick = () => open(a); return c; };
   if (low.length) { v.append(secHead('trend', 'تماس‌های با امتیاز پایین')); const l = el('div', 'fstack'); low.forEach((a) => l.append(row(a, 'نیاز به کوچینگ'))); v.append(l); }
-  if (fails.length) { v.append(secHead('alert', 'پردازش ناموفق')); const l = el('div', 'fstack'); fails.forEach((a) => {
-    const i = errInfo(a.error_code, a.error_message), c = el('div', 'fcard errc'); const top = el('div', 'fc-h'); const ic = el('span', 'ec-ic'); ic.append(icon(i.ic));
-    const nm = el('div', 'fc-nm'); nm.append(el('b', null, i.t)); const mt = el('div', 'ec-meta'); mt.append(el('span', 'mc who', who(a)), el('span', 'mc ltr', a.dst_masked || ''), el('span', 'mc', dateFa(a.call_datetime))); nm.append(mt);
-    top.append(ic, nm); c.append(top, el('p', 'fc-l ec-h', i.h));
-    const r2 = el('div', 'btns'); const rt = el('button', 'btn sm primary'); rt.append(icon('refresh'), document.createTextNode('تحلیل مجدد'));
-    rt.onclick = async () => { rt.disabled = true; const x = await api(`/api/v1/analyses/${a.id}/reanalyze`, { method: 'POST' }); if (x.error) { toast(x.error); rt.disabled = false; return; } c.classList.add('gone'); setTimeout(() => { c.remove(); toast('تحلیل مجدد شروع شد'); }, 260); };
-    const o = el('button', 'btn sm'); o.append(icon('eye'), document.createTextNode('باز کردن')); o.onclick = () => open(a); r2.append(rt, o); c.append(r2); l.append(c); }); v.append(l); }
+  if (fails.length) {
+    v.append(secHead('alert', 'پردازش ناموفق'));
+    const groups = new Map(); fails.forEach((a) => { const i = errInfo(a.error_code, a.error_message); if (!groups.has(i.t)) groups.set(i.t, { i, items: [] }); groups.get(i.t).items.push(a); });
+    const stack = el('div', 'fstack');
+    groups.forEach(({ i, items }) => {
+      const g = el('section', 'fgroup'); const hd = el('div', 'fg-h'); const ic = el('span', 'ec-ic'); ic.append(icon(i.ic));
+      const tx = el('div', 'fg-tx'); tx.append(el('b', null, i.t), el('span', null, i.h)); hd.append(ic, tx, el('span', 'fg-n', fa.format(items.length))); g.append(hd);
+      const list = el('div', 'fg-list');
+      const retry = async (a, c) => { const x = await api(`/api/v1/analyses/${a.id}/reanalyze`, { method: 'POST' }); if (x.error) { toast(x.error); return false; } c.classList.add('gone'); setTimeout(() => c.remove(), 260); return true; };
+      items.forEach((a) => {
+        const r = el('div', 'fg-row'); const nm = el('div', 'fg-nm'); nm.append(el('b', null, who(a)));
+        const mt = el('div', 'ec-meta'); mt.append(el('span', 'mc ltr', a.dst_masked || ''), el('span', 'mc', dateFa(a.call_datetime))); nm.append(mt);
+        const bt = el('div', 'fg-bt'); const rt = el('button', 'ib primary', null, { title: 'تحلیل مجدد', 'aria-label': 'تحلیل مجدد' }); rt.append(icon('refresh'));
+        rt.onclick = async () => { rt.disabled = true; if (await retry(a, r)) toast('تحلیل مجدد شروع شد'); else rt.disabled = false; };
+        const o = el('button', 'ib', null, { title: 'باز کردن', 'aria-label': 'باز کردن' }); o.append(icon('eye')); o.onclick = () => open(a);
+        bt.append(rt, o); r.append(nm, bt); list.append(r);
+      });
+      g.append(list);
+      if (items.length > 1) { const all = el('button', 'btn sm primary fg-all'); all.append(icon('refresh'), document.createTextNode('تحلیل مجدد همه (' + fa.format(items.length) + ')'));
+        all.onclick = async () => { all.disabled = true; let ok = 0; for (const a of items) { const r = [...list.children][items.indexOf(a)]; if (await retry(a, r)) ok++; } toast(fa.format(ok) + ' تحلیل مجدد شروع شد'); all.remove(); };
+        g.append(all); }
+      stack.append(g);
+    });
+    v.append(stack);
+  }
 }
 
 /* ---------- ناوبری ---------- */
