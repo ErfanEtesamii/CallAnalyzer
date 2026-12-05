@@ -816,27 +816,34 @@ function cpPresets(today) {
   const C = CACalls, j = C.jparts(today), m0 = C.j2g(j.y, j.m, 1), pm = j.m === 1 ? [j.y - 1, 12] : [j.y, j.m - 1];
   return [['امروز', today, today], ['دیروز', C.shiftDay(today, -1), C.shiftDay(today, -1)], ['۷ روز اخیر', C.shiftDay(today, -6), today], ['این ماه', m0, today], ['ماه قبل', C.j2g(pm[0], pm[1], 1), C.j2g(pm[0], pm[1], C.jMonthLen(pm[0], pm[1]))]];
 }
+const toFa = (x) => String(x).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
+const jFull = (key) => { const p = CACalls.jparts(key); return `${toFa(p.d)} ${CACalls.JMONTHS[p.m - 1]} ${toFa(p.y)}`; };
+const jNum = (key) => toFa(CACalls.jalaliStr(key));
+const dayDiff = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 86400000) + 1;
 function cpCalendar(today) {
   const C = CACalls, cal = cpCal, box = el('div', 'jc');
-  const hd = el('div', 'jc-hd'); const pv = el('button', 'cp-nav sm', null, { type: 'button', 'aria-label': 'ماه قبل' }), nx = el('button', 'cp-nav sm flip', null, { type: 'button', 'aria-label': 'ماه بعد' });
-  pv.append(icon('arrow')); nx.append(icon('arrow'));
-  const step = (d) => { let m = cal.m + d, y = cal.y; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } cal.m = m; cal.y = y; renderCalls(); };
-  pv.onclick = () => step(-1); nx.onclick = () => step(1);
-  hd.append(pv, el('b', null, `${C.JMONTHS[cal.m - 1]} ${fa.format(cal.y).replace(/٬/g, '')}`), nx); box.append(hd);
+  const nb = (txt, aria, fn) => { const b = el('button', 'jc-nb', txt, { type: 'button', 'aria-label': aria }); b.onclick = fn; return b; };
+  const step = (dm, dy = 0) => { let m = cal.m + dm, y = cal.y + dy; while (m < 1) { m += 12; y--; } while (m > 12) { m -= 12; y++; } cal.m = m; cal.y = y; renderCalls(); };
+  const hd = el('div', 'jc-hd'); hd.append(nb('»', 'سال قبل', () => step(0, -1)), nb('›', 'ماه قبل', () => step(-1)), el('b', null, `${C.JMONTHS[cal.m - 1]} ${toFa(cal.y)}`), nb('‹', 'ماه بعد', () => step(1)), nb('«', 'سال بعد', () => step(0, 1)));
+  box.append(hd);
   const g = el('div', 'jc-grid'); ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'].forEach((d, i) => g.append(el('span', 'jc-w' + (i === 6 ? ' fri' : ''), d)));
   for (let i = 0; i < C.jFirstDow(cal.y, cal.m); i++) g.append(el('span', 'jc-e'));
   const lo = cal.a, hi = cal.b || cal.a;
   for (let d = 1; d <= C.jMonthLen(cal.y, cal.m); d++) {
-    const key = C.j2g(cal.y, cal.m, d), b = el('button', 'jc-d', fa.format(d), { type: 'button' });
+    const key = C.j2g(cal.y, cal.m, d), b = el('button', 'jc-d', toFa(d), { type: 'button' });
     if (key > today) b.disabled = true; if (key === today) b.classList.add('today');
     if (lo && key >= lo && key <= hi) b.classList.add('in'); if (key === lo) b.classList.add('s'); if (key === hi && cal.b) b.classList.add('e');
-    b.onclick = () => { if (!cal.a || cal.b) { cal.a = key; cal.b = null; } else { cal.b = key; if (cal.b < cal.a) [cal.a, cal.b] = [cal.b, cal.a]; } renderCalls(); };
+    b.onclick = () => {
+      if (cal.f === 'from') { cal.a = key; if (!cal.b || cal.b < key) cal.b = key; cal.f = 'to'; }
+      else { if (key < cal.a) { cal.b = cal.a; cal.a = key; } else cal.b = key; cal.f = 'from'; }
+      renderCalls();
+    };
     g.append(b);
   }
   box.append(g);
-  const ft = el('div', 'jc-ft'); const ok = el('button', 'btn primary sm', cal.a && !cal.b ? 'فقط همین روز' : 'اعمال بازه', { type: 'button' }); ok.disabled = !cal.a;
-  ok.onclick = () => cpSetRange(cal.a, cal.b || cal.a); const cn = el('button', 'btn ghost sm', 'بستن', { type: 'button' }); cn.onclick = () => { cpCal = null; renderCalls(); };
-  ft.append(el('small', null, cal.a ? (cal.b ? `${C.dayShort(cal.a)} تا ${C.dayShort(cal.b)}` : 'روز پایان را انتخاب کنید (یا «فقط همین روز»)') : 'روز شروع را انتخاب کنید'), cn, ok); box.append(ft);
+  const ft = el('div', 'jc-ft'); const ok = el('button', 'btn primary sm', 'اعمال بازه', { type: 'button' }); ok.onclick = () => cpSetRange(cal.a, cal.b || cal.a);
+  const cn = el('button', 'btn ghost sm', 'بستن', { type: 'button' }); cn.onclick = () => { cpCal = null; renderCalls(); };
+  ft.append(el('small', null, `${toFa(dayDiff(cal.a, cal.b || cal.a))} روز · ${jFull(cal.a)} تا ${jFull(cal.b || cal.a)}`), cn, ok); box.append(ft);
   return box;
 }
 async function renderCalls() {
@@ -856,14 +863,16 @@ async function renderCalls() {
   v.replaceChildren();
   const busy = cpSearching === cpKey();
 
-  /* بازه: عنوان + تقویم شمسی */
+  /* بازه: فیلدهای «از» و «تا» + تقویم شمسی */
   const hero = el('section', 'cp-day');
-  const lab = multi ? `${C.dayShort(cpFrom)} تا ${C.dayShort(cpTo)}` : C.dayLabel(cpFrom) + (cpFrom === today ? ' (امروز)' : '');
   const sub = busy ? 'در حال جستجو در پنل تلفنی…' : r.total ? `${fa.format(r.total)} تماس قابل‌تحلیل` + (cpSearched[cpKey()] && cpSearched[cpKey()].n != null ? ` از ${fa.format(cpSearched[cpKey()].n)} ضبط` : '') + (cpExt ? ' · ' + nm(cpExt) : '') : cpSearched[cpKey()] ? 'تماس قابل‌تحلیلی پیدا نشد' + (cpSearched[cpKey()].n != null ? ` (${fa.format(cpSearched[cpKey()].n)} ضبط از پنل خوانده شد)` : '') : 'برای دیدن تماس‌ها جستجو کنید';
-  const cb = el('button', 'cp-cal', null, { type: 'button', 'aria-label': 'انتخاب بازه با تقویم شمسی', 'aria-expanded': String(!!cpCal) }); cb.append(icon('calendar'));
-  cb.onclick = () => { if (cpCal) cpCal = null; else { const p = C.jparts(cpFrom); cpCal = { y: p.y, m: p.m, a: null, b: null }; } renderCalls(); };
-  const mid = el('div', 'cp-mid'); mid.append(el('small', 'cp-cap', 'بازه‌ی زمانی'), el('b', null, lab + ' ' + fa.format(C.jparts(cpTo).y).replace(/٬/g, '')), el('small', busy ? 'busy' : '', sub));
-  hero.append(cb, mid); v.append(hero);
+  const top = el('div', 'cp-top'); top.append(el('small', 'cp-cap', 'بازه‌ی زمانی'), el('span', 'cp-badge', toFa(dayDiff(cpFrom, cpTo)) + ' روز'));
+  const open = (f) => { const k = f === 'to' ? cpTo : cpFrom, p = C.jparts(k); cpCal = cpCal && cpCal.f === f ? null : { y: p.y, m: p.m, a: cpFrom, b: cpTo, f }; renderCalls(); };
+  const fld = (f, lab, key) => { const b = el('button', 'cp-fld' + (cpCal && cpCal.f === f ? ' on' : ''), null, { type: 'button', 'aria-expanded': String(!!cpCal) }); b.append(el('small', null, lab), el('b', null, jNum(key))); b.onclick = () => open(f); return b; };
+  const row = el('div', 'cp-flds'); const arr = el('span', 'cp-arr'); arr.append(icon('arrow'));
+  row.append(fld('from', 'از', cpFrom), arr, fld('to', 'تا', cpTo));
+  const st2 = el('div', 'cp-state' + (busy ? ' busy' : '')); if (busy) st2.append(el('i', 'cp-dot')); st2.append(document.createTextNode(sub));
+  hero.append(top, row, el('p', 'cp-range', `${jFull(cpFrom)} تا ${jFull(cpTo)}`), st2); v.append(hero);
   if (cpCal) v.append(cpCalendar(today));
   const pre = el('div', 'cp-presets');
   cpPresets(today).forEach(([t, f, e]) => { const b = el('button', 'fchip', t, { type: 'button', 'aria-pressed': String(cpFrom === f && cpTo === e) }); b.onclick = () => cpSetRange(f, e); pre.append(b); });
