@@ -16,6 +16,9 @@
   const noon = (key) => new Date(key + 'T12:00:00+03:30');
   const dayLabel = (key) => fmtJ.format(noon(key));
   const dayShort = (key) => fmtJs.format(noon(key));
+  /** روز میلادی (YYYY-MM-DD) ← «1405/09/14» با ارقام لاتین (فرمت ستون تاریخ پنل) */
+  const fmtJp = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { timeZone: TZ, year: 'numeric', month: 'numeric', day: 'numeric' });
+  const jalaliStr = (key) => { const p = {}; fmtJp.formatToParts(noon(key)).forEach((x) => { p[x.type] = x.value; }); return `${p.year}/${String(p.month).padStart(2, '0')}/${String(p.day).padStart(2, '0')}`; };
   const shiftDay = (key, n) => dayKey(noon(key).getTime() / 1000 + n * 86400);
 
   /** شماره‌ی طرف مقابل: خروجی ← مقصد؛ ورودی ← مبدأ */
@@ -80,7 +83,7 @@
     for (const m of maps) if (m && m[ext]) return m[ext];
     return DEFAULT_EXTS[ext] || (ext && ext !== '—' ? 'داخلی ' + ext : 'نامشخص');
   }
-  const api = { TZ, DEFAULT_EXTS, digits, tsOf, dayKey, clock, dayLabel, dayShort, shiftDay, otherParty, classify, talkOf, eligible, build, extName };
+  const api = { TZ, DEFAULT_EXTS, digits, tsOf, dayKey, clock, dayLabel, dayShort, jalaliStr, shiftDay, otherParty, classify, talkOf, eligible, build, extName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.CACalls = api;
 })(typeof self !== 'undefined' ? self : globalThis);

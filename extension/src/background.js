@@ -72,6 +72,31 @@ async function findPanelTabs(url) {
   try { return await chrome.tabs.query({ url: new URL(url).origin + '/*' }); } catch (_) { return []; }
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function tabComplete(tabId, maxMs = 25000) {
+  await sleep(500); const t0 = Date.now();
+  while (Date.now() - t0 < maxMs) { try { const t = await chrome.tabs.get(tabId); if (t.status === 'complete') return true; } catch (_) { return false; } await sleep(300); }
+  return false;
+}
+/** پنل کناری از ما می‌خواهد روز مشخصی را در «ضبط مکالمات» پنل جستجو کنیم؛ نتیجه را content script در storage می‌نویسد. */
+async function panelSearch(jalali) {
+  const s = await chrome.storage.local.get('panelOrigin');
+  let origin; try { origin = new URL(s.panelOrigin || 'https://192.168.139.15').origin; } catch (_) { origin = 'https://192.168.139.15'; }
+  const url = origin + '/index.php?menu=monitoring';
+  let tabs = []; try { tabs = await chrome.tabs.query({ url: origin + '/*' }); } catch (_) { /* */ }
+  let tab = tabs.find((t) => /[?&]menu=monitoring/.test(t.url || '')) || tabs[0], created = false;
+  try {
+    if (!tab) { tab = await chrome.tabs.create({ url, active: false }); created = true; await tabComplete(tab.id); }
+    else if (!/[?&]menu=monitoring/.test(tab.url || '')) { await chrome.tabs.update(tab.id, { url }); await tabComplete(tab.id); }
+  } catch (e) { return { ok: false, error: 'open_failed', detail: String(e && e.message || e) }; }
+  await sleep(1500);
+  const send = () => chrome.tabs.sendMessage(tab.id, { type: 'CA_SEARCH', jalali }).catch((e) => ({ ok: false, error: /port closed|message channel closed/i.test(String(e && e.message)) ? 'navigated' : 'no_content', detail: String(e && e.message || e) }));
+  let r = await send();
+  if (r.error === 'no_content') { try { await chrome.tabs.reload(tab.id); await tabComplete(tab.id); await sleep(1500); r = await send(); } catch (_) { /* */ } }
+  if (r.error === 'navigated') { await tabComplete(tab.id); await sleep(3500); r = { ok: true, navigated: true }; }
+  return { ...r, tabId: tab.id, created };
+}
+
 async function downloadViaTabs(url, uid, signal) {
   const tabs = await findPanelTabs(url);
   for (const tab of tabs) {
@@ -267,6 +292,7 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
         catch (e) { return { error: e.userMessage, code: e.code }; }
       }
       case 'API': try { return { data: await api(msg.path, msg.init) }; } catch (e) { return { error: e.userMessage, code: e.code }; }
+      case 'PANEL_SEARCH': return panelSearch(String(msg.jalali || ''));
       case 'OPEN_PANEL': await chrome.sidePanel.open({ tabId: sender.tab.id }); return { ok: true };
       default: return { error: 'unknown' };
     }

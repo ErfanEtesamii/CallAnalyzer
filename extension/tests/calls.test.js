@@ -52,3 +52,8 @@ test('extName اولویت‌ها', () => {
   assert.equal(C.extName('99'), 'داخلی 99');
   assert.equal(C.extName('—'), 'نامشخص');
 });
+test('jalaliStr: فرمت ستون تاریخ پنل', () => {
+  assert.equal(C.jalaliStr('2026-12-05'), '1405/09/14');
+  assert.equal(C.jalaliStr('2026-03-21'), '1405/01/01');
+  assert.equal(C.jalaliStr('2026-11-17'), '1405/08/26');
+});

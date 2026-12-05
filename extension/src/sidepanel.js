@@ -796,38 +796,61 @@ async function renderAttention(reuse) {
 /* ---------- ناوبری ---------- */
 /* ---------- انتخاب تماس ---------- */
 let cpDay = null, cpExt = null, cpKind = null, cpSel = new Set(), SRV_SELLERS = null;
+let cpSearching = null, cpErr = null; const cpSearched = {};
 const CP_GROUPS = [['mobile', 'شماره‌های شخصی', 'mobile'], ['landline', 'شماره‌های ثابت', 'building'], ['other', 'سایر شماره‌ها', 'phone']];
+const CP_ERR = { not_monitoring: 'صفحه‌ی «ضبط مکالمات» پنل باز نشد.', no_date_field: 'فیلد تاریخ در صفحه‌ی «ضبط مکالمات» پنل پیدا نشد.', no_submit: 'دکمه‌ی جستجوی پنل پیدا نشد.', no_content: 'افزونه در تب پنل فعال نیست؛ تب پنل را یک بار رفرش کنید.', open_failed: 'باز کردن پنل تلفنی ممکن نشد (اتصال/گواهی را بررسی کنید).', exception: 'در جستجوی پنل خطایی رخ داد.' };
+/** از افزونه می‌خواهیم همین روز را در پنل تلفنی جستجو کند؛ نتیجه از طریق storage می‌آید و فهرست خودش تازه می‌شود. */
+async function cpSearch(day) {
+  if (cpSearching) return; cpSearching = day; cpErr = null; renderCalls();
+  let r; try { r = await call('PANEL_SEARCH', { jalali: CACalls.jalaliStr(day) }); } catch (e) { r = { ok: false, error: 'exception', detail: String(e && e.message || e) }; }
+  cpSearching = null; if (r && r.ok) cpSearched[day] = Date.now(); else cpErr = { day, ...(r || { error: 'exception' }) };
+  if (tab === 'calls') renderCalls();
+}
 async function renderCalls() {
-  const v = $('#view'); v.replaceChildren(skeleton());
+  const v = $('#view'); if (!v.querySelector('.cp-day')) v.replaceChildren(skeleton());
   const cfg = await chrome.storage.local.get(['calls', 'cdr', 'jobs', 'minSeconds', 'confirmBulkOver']);
   if (SRV_SELLERS === null) { SRV_SELLERS = {}; try { const r = await api('/api/v1/system'); if (r && r.data && r.data.config) SRV_SELLERS = r.data.config.sellers || {}; } catch (_) { /* بدون اتصال: نام‌های پیش‌فرض */ } }
   if (tab !== 'calls') return;
-  const C = CACalls, calls = cfg.calls || {}, jobs = cfg.jobs || {}, minSec = 60;
+  const C = CACalls, calls = cfg.calls || {}, jobs = cfg.jobs || {}, minSec = 60, today = C.dayKey(Date.now() / 1000);
   const nm = (e) => C.extName(e, SELLERS, SRV_SELLERS);
+  if (!cpDay) cpDay = today;
   const first = C.build(calls, cfg.cdr, { minSec });
-  v.replaceChildren();
-  if (!first.days.length) {
-    v.append(empty('pick', 'هنوز تماسی ذخیره نشده', 'صفحه‌ی «ضبط مکالمات» پنل تلفنی را در Chrome باز کنید (و روز مورد نظر را در خود پنل جستجو کنید). تماس‌های بالای یک دقیقه خودکار اینجا جمع می‌شوند و بر اساس تاریخ و داخلی قابل انتخاب‌اند.'));
-    return;
-  }
-  if (!cpDay || !first.days.some((d) => d.day === cpDay)) cpDay = first.days[0].day;
   const r = C.build(calls, cfg.cdr, { day: cpDay, ext: cpExt, minSec });
-  const today = C.dayKey(Date.now() / 1000);
   const dayExts = C.build(calls, cfg.cdr, { day: cpDay, minSec }).exts;
   const knownExts = new Set([...Object.keys(C.DEFAULT_EXTS), ...Object.keys(SELLERS), ...Object.keys(SRV_SELLERS || {}), ...Object.keys(dayExts)]);
   const st = (uid) => { const j = jobs[uid]; if (!j) return null; if (j.state === 'done') return 'done'; if (['queued', 'downloading', 'uploading', 'processing'].includes(j.state)) return 'live'; return j.state === 'error' ? 'err' : null; };
   const canPick = (it) => { const k = st(it.uid); return k !== 'done' && k !== 'live'; };
+  const pick = (d) => { cpDay = d; cpSel.clear(); cpErr = null; renderCalls(); };
+  v.replaceChildren();
 
-  /* روز */
+  /* روز: جلو/عقب + چیپ‌ها + انتخاب تاریخ دلخواه */
   const nav = el('section', 'cp-day');
-  const prev = el('button', 'cp-nav', null, { type: 'button', 'aria-label': 'روز قبل' }); prev.append(icon('arrow')); prev.onclick = () => { cpDay = C.shiftDay(cpDay, -1); cpSel.clear(); renderCalls(); };
-  const next = el('button', 'cp-nav flip', null, { type: 'button', 'aria-label': 'روز بعد' }); next.append(icon('arrow')); next.disabled = cpDay >= today; next.onclick = () => { cpDay = C.shiftDay(cpDay, 1); cpSel.clear(); renderCalls(); };
-  const mid = el('div', 'cp-mid'); mid.append(el('b', null, C.dayLabel(cpDay) + (cpDay === today ? ' (امروز)' : '')), el('small', null, r.total ? `${fa.format(r.total)} تماس قابل‌تحلیل` + (cpExt ? ' · ' + nm(cpExt) : '') : 'تماس قابل‌تحلیلی نیست'));
+  const prev = el('button', 'cp-nav', null, { type: 'button', 'aria-label': 'روز قبل' }); prev.append(icon('arrow')); prev.onclick = () => pick(C.shiftDay(cpDay, -1));
+  const next = el('button', 'cp-nav flip', null, { type: 'button', 'aria-label': 'روز بعد' }); next.append(icon('arrow')); next.disabled = cpDay >= today; next.onclick = () => pick(C.shiftDay(cpDay, 1));
+  const mid = el('label', 'cp-mid'); const sub = cpSearching === cpDay ? 'در حال جستجو در پنل تلفنی…' : r.total ? `${fa.format(r.total)} تماس قابل‌تحلیل` + (cpExt ? ' · ' + nm(cpExt) : '') : cpSearched[cpDay] ? 'تماس قابل‌تحلیلی پیدا نشد' : 'برای دیدن تماس‌ها جستجو کنید';
+  const pk = el('input', 'cp-date', null, { type: 'date', max: today, value: cpDay, 'aria-label': 'انتخاب تاریخ' }); pk.onchange = () => pk.value && pick(pk.value);
+  mid.append(el('b', null, C.dayLabel(cpDay) + (cpDay === today ? ' (امروز)' : '')), el('small', cpSearching === cpDay ? 'busy' : '', sub), pk);
   nav.append(prev, mid, next); v.append(nav);
-  const dch = el('div', 'chips cp-chips'); first.days.slice(0, 21).forEach((d) => { const b = el('button', 'fchip', null, { type: 'button', 'aria-pressed': String(d.day === cpDay) }); b.append(document.createTextNode(C.dayShort(d.day)), el('i', 'cn', fa.format(d.n))); b.onclick = () => { cpDay = d.day; cpSel.clear(); renderCalls(); }; dch.append(b); }); v.append(dch);
+  const recent = []; for (let i = 0; i < 7; i++) recent.push(C.shiftDay(today, -i));
+  const cnt = Object.fromEntries(first.days.map((d) => [d.day, d.n])); first.days.forEach((d) => { if (!recent.includes(d.day) && recent.length < 14) recent.push(d.day); });
+  const dch = el('div', 'chips cp-chips');
+  recent.sort().reverse().forEach((d) => { const b = el('button', 'fchip' + (cnt[d] ? '' : ' zero'), null, { type: 'button', 'aria-pressed': String(d === cpDay) }); b.append(document.createTextNode(C.dayShort(d))); if (cnt[d]) b.append(el('i', 'cn', fa.format(cnt[d]))); b.onclick = () => pick(d); dch.append(b); });
+  v.append(dch);
+
+  /* جستجو در پنل */
+  const sb = el('div', 'cp-search');
+  const go = el('button', 'btn primary', null, { type: 'button' }); go.disabled = !!cpSearching; go.append(icon(cpSearching ? 'clock' : 'refresh'), document.createTextNode(cpSearching ? 'در حال جستجو…' : (cpSearched[cpDay] ? 'به‌روزرسانی از پنل تلفنی' : 'جستجوی این روز در پنل تلفنی'))); go.onclick = () => cpSearch(cpDay);
+  sb.append(go); if (cpSearching) sb.append(el('div', 'cp-prog')); v.append(sb);
+  if (cpErr && cpErr.day === cpDay) {
+    const eb = el('div', 'cp-err'); eb.append(el('b', null, CP_ERR[cpErr.error] || 'جستجو ناموفق بود.'));
+    if (cpErr.form) { const d = el('details'); d.append(el('summary', null, 'جزئیات فنی (برای ارسال به سازنده)')); const pre = el('pre', 'ltr', JSON.stringify(cpErr.form, null, 1)); const cp = el('button', 'btn sm', 'کپی'); cp.type = 'button'; cp.onclick = () => navigator.clipboard.writeText(pre.textContent).then(() => toast('کپی شد.')); d.append(cp, pre); eb.append(d); }
+    else if (cpErr.detail) eb.append(el('small', 'ltr', cpErr.detail));
+    v.append(eb);
+  }
+  if (!cpSearched[cpDay] && !cpSearching && (!r.total || cpDay === today) && !(cpErr && cpErr.day === cpDay)) { setTimeout(() => { if (tab === 'calls' && !cpSearching && cpDay && !cpSearched[cpDay]) cpSearch(cpDay); }, 150); }
 
   /* داخلی */
-  v.append(secHead('user', 'داخلی'));
+  v.append(secHead('user', 'کارشناس (داخلی)'));
   const ech = el('div', 'chips cp-chips'); const totalDay = Object.values(dayExts).reduce((a, b) => a + b, 0);
   const mkE = (key, label, n) => { const b = el('button', 'fchip' + (n ? '' : ' zero'), null, { type: 'button', 'aria-pressed': String((cpExt || null) === key) }); b.append(document.createTextNode(label), el('i', 'cn', fa.format(n))); b.onclick = () => { cpExt = key; cpSel.clear(); renderCalls(); }; return b; };
   ech.append(mkE(null, 'همه', totalDay));
@@ -890,9 +913,9 @@ async function renderCalls() {
     });
     v.append(stack);
   });
-  if (!any) v.append(empty('pick', 'تماسی برای نمایش نیست', cpExt ? 'برای این داخلی در این روز تماس بالای یک دقیقه‌ای ذخیره نشده. «همه» را بزنید یا روز دیگری را انتخاب کنید.' : 'در این روز تماس بالای یک دقیقه‌ای ذخیره نشده.'));
+  if (!any && !cpSearching && cpSearched[cpDay]) v.append(empty('pick', 'تماسی برای نمایش نیست', cpExt ? 'برای این کارشناس در این روز تماس پاسخ‌داده‌شده‌ی بالای یک دقیقه پیدا نشد. «همه» را بزنید یا روز دیگری را انتخاب کنید.' : 'در این روز تماس پاسخ‌داده‌شده‌ی بالای یک دقیقه‌ای پیدا نشد.'));
   v.append(bar); upBar();
-  v.append(el('p', 'cp-note', 'تماس‌ها از صفحه‌ی «ضبط مکالمات» پنل جمع می‌شوند؛ اگر روزی کم است، همان روز را در خود پنل جستجو کنید. فقط تماس‌های پاسخ‌داده‌شده‌ی بالای یک دقیقه و غیرداخلی نمایش داده می‌شوند.'));
+  v.append(el('p', 'cp-note', 'با انتخاب روز، افزونه خودش آن را در صفحه‌ی «ضبط مکالمات» پنل تلفنی جستجو می‌کند (یک تب پنل باز می‌شود). فقط تماس‌های پاسخ‌داده‌شده‌ی بالای یک دقیقه و غیرداخلی نمایش داده می‌شوند.'));
 }
 
 const TABS = [['analysis', 'تحلیل', 'analysis'], ['queue', 'صف', 'queue'], ['history', 'تاریخچه', 'history'], ['attention', 'توجه', 'alert'], ['compare', 'مقایسه', 'compare'], ['calls', 'انتخاب', 'pick']];

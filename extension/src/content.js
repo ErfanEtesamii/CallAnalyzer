@@ -191,6 +191,67 @@
     }, 800);
   }
 
+  /* ---------- جستجوی خودکار در صفحه‌ی «ضبط مکالمات» (به درخواست پنل کناری) ---------- */
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  function dumpForm() {
+    return [...document.querySelectorAll('input,select,button,textarea')].filter((e) => !e.closest('.ca-host')).slice(0, 60).map((e) => ({
+      t: e.tagName.toLowerCase(), type: e.type || '', name: e.name || '', id: e.id || '', ph: e.placeholder || '', val: String(e.value || '').slice(0, 24), text: (e.tagName === 'BUTTON' ? e.textContent.trim().slice(0, 24) : ''),
+    }));
+  }
+  function setVal(e, v) {
+    const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value');
+    if (d && d.set) d.set.call(e, v); else e.value = v;
+    ['input', 'change', 'blur'].forEach((t) => e.dispatchEvent(new Event(t, { bubbles: true })));
+  }
+  /** تا وقتی DOM جدول چند لحظه ساکن شود صبر می‌کند (حداکثر maxMs) */
+  function settle(maxMs = 12000, quiet = 900) {
+    return new Promise((resolve) => {
+      let qt = null, done = false;
+      const fin = () => { if (done) return; done = true; mo.disconnect(); clearTimeout(qt); clearTimeout(mt); resolve(); };
+      const arm = () => { clearTimeout(qt); qt = setTimeout(fin, quiet); };
+      const mo = new MutationObserver((m) => { if (m.some((x) => !(x.target.closest && x.target.closest('.ca-host')))) arm(); });
+      mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+      const mt = setTimeout(fin, maxMs); arm();
+    });
+  }
+  function showAllRows() {
+    const sel = [...document.querySelectorAll('select')].find((s) => /_length$/.test(s.name || '') || /length/i.test(s.name + s.id));
+    if (!sel) return false;
+    const opts = [...sel.options]; const all = opts.find((o) => o.value === '-1') || opts.sort((a, b) => (parseInt(b.value, 10) || 0) - (parseInt(a.value, 10) || 0))[0];
+    if (!all || sel.value === all.value) return false;
+    setVal(sel, all.value); return true;
+  }
+  async function searchPanel(jalali) {
+    if (!/[?&]menu=monitoring/.test(location.search)) return { ok: false, error: 'not_monitoring' };
+    const inputs = [...document.querySelectorAll('input')].filter((i) => !['hidden', 'checkbox', 'radio', 'submit', 'button', 'file', 'image'].includes(i.type) && !i.closest('.ca-host') && !/_filter$|search/i.test(i.name || '') && !(i.closest('.dataTables_filter')));
+    const txt = (i) => `${i.name || ''} ${i.id || ''} ${i.placeholder || ''} ${(i.labels && i.labels[0] && i.labels[0].textContent) || ''}`;
+    const isDate = (i) => /date|تاریخ|jdate|persian|calendar|datepicker/i.test(txt(i)) || /date/i.test(i.type);
+    const isStart = (i) => /start|from|begin|شروع|^از| از /i.test(txt(i)), isEnd = (i) => /end|until|stop|finish|پایان|تا /i.test(txt(i)) && !/start/i.test(txt(i));
+    const dates = inputs.filter(isDate);
+    let start = dates.find(isStart) || dates[0] || inputs.find(isStart);
+    let end = dates.find((i) => i !== start && isEnd(i)) || dates.find((i) => i !== start);
+    if (!start) return { ok: false, error: 'no_date_field', form: dumpForm() };
+    sessionStorage.setItem('caPending', String(Date.now()));
+    setVal(start, jalali); if (end) setVal(end, jalali);
+    const btn = [...document.querySelectorAll('button,input[type=submit],input[type=button],a.btn,a.button')].filter((b) => !b.closest('.ca-host'))
+      .find((b) => /جست|نمایش|فیلتر|اعمال|search|show|filter|apply|submit|go/i.test(`${b.value || ''} ${b.textContent || ''} ${b.id || ''} ${b.name || ''}`) && !/export|csv|excel|print|pdf/i.test(`${b.value || ''} ${b.textContent || ''}`));
+    const form = start.form || start.closest('form');
+    try { window.__caNav = false; addEventListener('beforeunload', () => { window.__caNav = true; }, { once: true }); } catch (_) { /* */ }
+    if (btn) btn.click(); else if (form) { form.requestSubmit ? form.requestSubmit() : form.submit(); } else return { ok: false, error: 'no_submit', form: dumpForm() };
+    await sleep(500); await settle();
+    if (showAllRows()) { await sleep(300); await settle(8000, 700); }
+    refresh(); await sleep(150); persistCalls(); await sleep(1100);
+    sessionStorage.removeItem('caPending');
+    return { ok: true, n: state.order.length, usedButton: !!btn };
+  }
+  if (chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener((msg, _s, send) => {
+      if (!msg || msg.type !== 'CA_SEARCH') return false;
+      searchPanel(String(msg.jalali || '')).then(send, (e) => send({ ok: false, error: 'exception', detail: String(e && e.message || e) }));
+      return true;
+    });
+  }
+
   let busy = false, dirty = false;
   function refresh() {
     if (!alive()) return;
@@ -283,6 +344,7 @@
       return;
     }
     refresh(); await syncStatuses(); autoRun();
+    if (sessionStorage.getItem('caPending') && Date.now() - Number(sessionStorage.getItem('caPending')) < 60000) { sessionStorage.removeItem('caPending'); await sleep(900); if (showAllRows()) { await settle(8000, 700); } refresh(); persistCalls(); }
     const target = findTable()?.table.parentElement || document.body;
     new MutationObserver((muts) => { if (muts.some((m) => !(m.target.closest && m.target.closest('.ca-host')))) debounced(); })
       .observe(target, { childList: true, subtree: true });
