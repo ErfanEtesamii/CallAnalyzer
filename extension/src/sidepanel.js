@@ -42,6 +42,10 @@ const ICONS = {
   chevron: ['M6 9l6 6 6-6'],
   trash: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13'],
   x: ['M6 6l12 12', 'M18 6L6 18'],
+  db: ['M5 6c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3z', 'M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6', 'M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6'],
+  send: ['M21 3L10 14', 'M21 3l-7 18-4-7-7-4z'],
+  key: ['M14 10a4 4 0 1 0-4 4', 'M10 14L3 21', 'M6 18l2 2'],
+  arrow: ['M5 12h14', 'M13 6l6 6-6 6'],
   doc: ['M7 3h8l4 4v14H7z', 'M15 3v4h4', 'M10 12h6', 'M10 16h6'],
   bell: ['M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z', 'M10 21h4'],
   trend: ['M3 17l6-6 4 4 8-8', 'M15 7h6v6'],
@@ -595,6 +599,52 @@ function statBoard(defs, { active = null, onPick = null } = {}) {
   paint(); wrap.append(row, panel); return wrap;
 }
 
+/* ---------- مدیریت سیستم ---------- */
+const agoTxt = (at) => { const m = (Date.now() / 1000 - at) / 60; return m < 2 ? 'لحظاتی پیش' : m < 60 ? fa.format(Math.floor(m)) + ' دقیقه پیش' : m < 1440 ? fa.format(Math.floor(m / 60)) + ' ساعت پیش' : fa.format(Math.floor(m / 1440)) + ' روز پیش'; };
+const mb = (b) => fa1.format(Math.round(b / 104857.6) / 10) + ' MB';
+async function openSystem() {
+  clearTimeout(timer); LiveView.stop(); stopWatch(); window.scrollTo(0, 0);
+  const v = $('#view'); v.replaceChildren(skeleton());
+  const r = await api('/api/v1/system'); v.replaceChildren();
+  const back = el('button', 'sys-back'); back.append(icon('arrow'), document.createTextNode('بازگشت')); back.onclick = () => setTab(tab === 'sys' ? 'analysis' : tab);
+  const top = el('div', 'sys-top'); top.append(el('h2', null, 'مدیریت سیستم'), back); v.append(top);
+  if (r.error) { v.append(errState('دریافت اطلاعات سیستم ممکن نشد', r, openSystem)); return; }
+  let d = r.data;
+  const card = (ic, title, desc) => { const c = el('section', 'sys-card'); const h = el('div', 'sys-h'); const i = el('span', 'sys-ic'); i.append(icon(ic)); const t = el('div', 'sys-t'); t.append(el('b', null, title), el('span', null, desc)); h.append(i, t); c.append(h); v.append(c); return c; };
+  const field = (cap, input) => { const f = el('label', 'sys-f'); f.append(el('small', null, cap), input); return f; };
+  const inp = (type, ph, val) => { const x = el('input', 'sys-in', null, { type, placeholder: ph, autocomplete: 'off', spellcheck: 'false' }); if (val != null) x.value = val; if (type !== 'number') x.dir = 'ltr'; return x; };
+  const btn = (label, ic, cls, fn) => { const b = el('button', 'btn sm ' + (cls || '')); b.append(icon(ic), document.createTextNode(label)); b.onclick = async () => { b.disabled = true; try { await fn(); } finally { b.disabled = false; } }; return b; };
+
+  /* ۱) پشتیبان‌گیری */
+  const bk = d.backup, bc = card('db', 'پشتیبان‌گیری از دیتابیس', 'هر روز خودکار یک نسخه گرفته می‌شود و ' + fa.format(bk.keep) + ' نسخه‌ی آخر نگه داشته می‌شود.');
+  const bkBoard = el('div'); bc.append(bkBoard);
+  const drawBk = () => { bkBoard.replaceChildren(statBoard([
+    { key: 'l', label: 'آخرین نسخه', value: bk.last ? agoTxt(bk.last.at) : '—', icon: 'clock', tone: 'teal', cls: 'sm', detail: () => sdList(bk.items.map((x) => [dateFa(x.at * 1000), mb(x.size), '']), 'هنوز نسخه‌ای نیست.') },
+    { key: 'n', label: 'نسخه‌های نگه‌داری‌شده', value: fa.format(bk.count) + ' از ' + fa.format(bk.keep), icon: 'db', tone: 'violet', cls: 'sm' },
+    { key: 's', label: 'حجم آخرین نسخه', value: bk.last ? mb(bk.last.size) : '—', icon: 'analysis', tone: 'green', cls: 'sm' },
+  ])); };
+  drawBk();
+  bc.append(btn('پشتیبان‌گیری همین حالا', 'db', 'primary sys-wide', async () => { const x = await api('/api/v1/system/backup', { method: 'POST' }); if (x.error) { toast(x.error); return; } d = x.data; Object.assign(bk, d.backup); drawBk(); toast('نسخه‌ی پشتیبان ساخته شد'); }));
+
+  /* ۲) هشدار تلگرام */
+  const al = d.alert, ac = card('send', 'هشدار اعتبار در تلگرام', 'وقتی اعتبار کم یا تمام شود، حتی بدون باز بودن کروم پیام می‌رسد (نهایتاً هر ۱۲ ساعت یک بار).');
+  const sw = el('button', 'sys-sw' + (al.enabled ? ' on' : ''), null, { type: 'button', role: 'switch', 'aria-checked': String(!!al.enabled) }); sw.append(el('i'), el('span', null, 'ارسال هشدار'));
+  let on = !!al.enabled; sw.onclick = () => { on = !on; sw.classList.toggle('on', on); sw.setAttribute('aria-checked', String(on)); };
+  const tok = inp('password', al.token_hint ? 'ذخیره‌شده (' + al.token_hint + ') — برای تغییر، توکن تازه بنویسید' : 'توکن ربات (از BotFather)');
+  const chat = inp('text', 'شناسه‌ی عددی چت (از ربات userinfobot)', al.chat_id);
+  const thr = inp('number', '', String(al.threshold)); thr.min = '0.1'; thr.step = '0.5'; thr.dir = 'ltr';
+  ac.append(sw, field('توکن ربات', tok), field('شناسه‌ی چت', chat), field('هشدار وقتی موجودی کمتر از این مقدار (دلار) شد', thr));
+  const row = el('div', 'sys-row');
+  const save = async () => { const x = await api('/api/v1/system/alert', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: on, token: tok.value.trim() || null, chat_id: chat.value.trim(), threshold: parseFloat(thr.value) || 1 }) }); if (x.error) { toast(x.error); return false; } tok.value = ''; tok.placeholder = 'ذخیره‌شده (' + x.data.alert.token_hint + ') — برای تغییر، توکن تازه بنویسید'; toast('تنظیمات هشدار ذخیره شد'); return true; };
+  row.append(btn('ذخیره', 'check', 'primary', save), btn('پیام آزمایشی', 'send', '', async () => { if (!(await save())) return; const x = await api('/api/v1/system/alert/test', { method: 'POST' }); toast(x.error || 'پیام آزمایشی ارسال شد'); }));
+  ac.append(row);
+
+  /* ۳) کلید API */
+  const kc = card('key', 'کلید API', 'کلید فعلی: ' + (d.key.hint || 'ندارد') + (d.key.from_panel ? ' (تنظیم‌شده از پنل)' : ' (از فایل تنظیمات سرور)') + '. کلید جدید ابتدا بررسی می‌شود؛ اگر معتبر نبود، کلید قبلی دست‌نخورده می‌ماند.');
+  const nk = inp('password', 'کلید جدید را اینجا بچسبانید');
+  kc.append(field('کلید جدید', nk), btn('بررسی و جایگزینی', 'refresh', 'primary sys-wide', async () => { if (!nk.value.trim()) { toast('کلید را وارد کنید.'); return; } const x = await api('/api/v1/system/key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: nk.value.trim() }) }); if (x.error) { toast(x.error); return; } nk.value = ''; toast('کلید جایگزین شد ✓'); refreshConn(); openSystem(); }));
+}
+
 /* ---------- گزارش هفتگی مدیر ---------- */
 async function weeklyCard(v) {
   let days = 7; const box = el('section', 'weekly'); v.append(secHead('doc', 'گزارش مدیر'), box);
@@ -663,6 +713,20 @@ async function renderCompare() {
 
 /* ---------- نیازمند توجه ---------- */
 const agoFa = (d) => (d < 1 ? 'امروز' : d < 2 ? 'دیروز' : fa.format(Math.floor(d)) + ' روز پیش');
+function doneBox() {
+  const wrap = el('div', 'dn-wrap'); const tg = el('button', 'wk-toggle', null, { 'aria-expanded': 'false' }); const tl = el('span', null, 'انجام‌شده‌ها (بازگردانی)'); const ch = icon('chevron'); ch.classList.add('wk-ch'); tg.append(icon('undo'), tl, ch);
+  const det = el('div', 'wk-det'); det.hidden = true; wrap.append(tg, det); let loaded = false;
+  tg.onclick = async () => {
+    const o = det.hidden; det.hidden = !o; tg.setAttribute('aria-expanded', String(o)); if (!o || loaded) return; loaded = true; det.replaceChildren(el('div', 'skel', null, { style: 'height:70px' }));
+    const r = await api('/api/v1/followups?days=30&done=1'); det.replaceChildren(); if (r.error) { det.append(el('p', 'note', r.error)); loaded = false; return; }
+    const all = [...(r.data.followups || []).map((x) => ({ ...x, lbl: 'پیگیری' })), ...(r.data.objections || []).map((x) => ({ ...x, lbl: 'اعتراض' }))];
+    if (!all.length) { det.append(el('p', 'sd-empty', 'هنوز موردی «انجام‌شده» ثبت نشده است.')); return; }
+    all.forEach((a) => { const row = el('div', 'dn-row'); const nm = el('div', 'dn-nm'); nm.append(el('b', null, a.seller_name || (a.seller_ext ? 'داخلی ' + a.seller_ext : '—')), el('span', null, a.lbl + ' · ' + (a.what || a.quote || a.type || a.when || '')));
+      const u = el('button', 'btn sm'); u.append(icon('undo'), document.createTextNode('بازگردانی')); u.onclick = async () => { u.disabled = true; const x = await api(`/api/v1/followups/${a.id}/${a.kind}/done`, { method: 'DELETE' }); if (x.error) { toast(x.error); u.disabled = false; return; } row.classList.add('gone'); attCache = null; toast('به لیست پیگیری‌ها برگشت'); setTimeout(() => renderAttention(), 350); };
+      row.append(nm, u); det.append(row); });
+  };
+  return wrap;
+}
 let attFilter = null, attCache = null;
 async function renderAttention(reuse) {
   const v = $('#view'); if (!(reuse === true && attCache)) v.replaceChildren(skeleton());
@@ -677,7 +741,7 @@ async function renderAttention(reuse) {
   v.append(statBoard([{ key: 'fu', label: 'پیگیری باز', value: fa.format(F.length), n: F.length, icon: 'bell', tone: 'amber' }, { key: 'ob', label: 'اعتراض بی‌پاسخ', value: fa.format(O.length), n: O.length, icon: 'flag', tone: 'rose' }, { key: 'low', label: 'امتیاز پایین', value: fa.format(low.length), n: low.length, icon: 'trend', tone: 'violet' }, { key: 'fail', label: 'ناموفق', value: fa.format(fails.length), n: fails.length, icon: 'alert', tone: 'red' }], { active: attFilter, onPick: (k) => { attFilter = k; renderAttention(true); } }));
   const show = (k) => !attFilter || attFilter === k;
   if (attFilter && !({ fu: F, ob: O, low, fail: fails }[attFilter] || []).length) { v.append(empty('check', 'موردی نیست', 'در این دسته موردی وجود ندارد.')); return; }
-  if (!total) { v.append(empty('check', 'همه‌چیز مرتب است', 'پیگیری باز، اعتراض بی‌پاسخ، تماس ضعیف یا پردازش ناموفقی وجود ندارد.')); return; }
+  if (!total) { v.append(empty('check', 'همه‌چیز مرتب است', 'پیگیری باز، اعتراض بی‌پاسخ، تماس ضعیف یا پردازش ناموفقی وجود ندارد.')); v.append(doneBox()); return; }
   const card = (a, kind, lines) => {
     const late = a.age_days >= 2, c = el('div', 'fcard fu' + (late ? ' late' : '')); const top = el('div', 'fc-h');
     const av = el('span', 'fc-av', (who(a).replace(/^(داخلی|خانم|آقای)\\s*/, '')[0] || '؟')); const nm = el('div', 'fc-nm'); nm.append(el('b', null, who(a)));
@@ -697,6 +761,7 @@ async function renderAttention(reuse) {
     const mt = el('div', 'ec-meta'); mt.append(el('span', 'mc ltr', a.dst_masked || ''), el('span', 'mc', dateFa(a.call_datetime)));
     const tg = el('span', 'lc-tag'); tg.append(icon('bulb'), document.createTextNode(tag)); info.append(top, mt, tg);
     c.append(ring, info, icon('chevron', 'lc-go')); c.onclick = () => open(a); return c; };
+  if (show('fu') || show('ob')) v.append(doneBox());
   if (low.length && show('low')) { v.append(secHead('trend', 'تماس‌های با امتیاز پایین')); const l = el('div', 'fstack'); low.forEach((a) => l.append(row(a, 'نیاز به کوچینگ'))); v.append(l); }
   if (fails.length && show('fail')) {
     v.append(secHead('alert', 'پردازش ناموفق'));
@@ -800,6 +865,7 @@ function drawWallet(d) {
   if (rem != null && !d.blocked && !unl) stat('phone', 'حدود تماس باقی‌مانده', '≈ ' + fa.format(Math.floor(rem / per)), 'hl');
   body.append(grid);
   const note = el('div', 'wl-note'); note.append(icon(d.blocked ? 'alert' : unl ? 'wallet' : 'bulb'), el('span', null, unl ? 'این کلید سقف جدا ندارد و هزینه‌ها از کیف پول کسر می‌شود؛ موجودی دقیق کیف پول از اینجا دیده نمی‌شود. برای نمایش «شارژ منهای مصرف»، مبلغ شارژ را در تنظیمات سرور (CREDIT_TOPUP_USD) بنویسید.' : d.blocked ? 'اعتبار تمام شده است. حساب را شارژ کنید، سپس روی تحلیل‌های ناموفق «تحلیل مجدد» بزنید.' : (rc ? 'هزینه‌ی هر تماس از افت واقعی موجودی (میانگین ' + fa.format(rc.n) + ' تماس) حساب شده است.' : 'هنوز هزینه‌ی واقعی اندازه‌گیری نشده؛ تعداد تماس با فرض یک سنت حساب شده است. بعد از چند تحلیل، عدد واقعی می‌آید.'))); body.append(note);
+  const sysb = el('button', 'btn sm wl-sys'); sysb.append(icon('settings'), document.createTextNode('مدیریت سیستم (پشتیبان، هشدار، کلید)')); sysb.onclick = (e) => { e.stopPropagation(); openSystem(); }; body.append(sysb);
   head.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); head.click(); } };
   head.onclick = () => { walletOpen = !walletOpen; box.classList.toggle('open', walletOpen); head.setAttribute('aria-expanded', String(walletOpen)); head.querySelector('.wl-more').textContent = walletOpen ? 'بستن جزئیات' : 'جزئیات'; chrome.storage.local.set({ walletOpen }); };
   box.replaceChildren(head, body);

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import mimetypes
 import os
 import uuid
@@ -28,6 +29,17 @@ from app.stt.registry import build_provider
 from app.util import hash_phone, hms_to_seconds, mask_phone, parse_filename
 
 VERSION = "1.0.0"
+
+
+class AlertIn(BaseModel):
+    enabled: bool = False
+    token: str | None = None
+    chat_id: str = ""
+    threshold: float = 1.0
+
+
+class KeyIn(BaseModel):
+    key: str
 
 
 class BatchIn(BaseModel):
@@ -89,6 +101,10 @@ def create_app(settings: Settings | None = None, llm=None, stt_factory=None) -> 
         if nm:
             db.x("UPDATE analyses SET seller_name=? WHERE seller_ext=? AND (seller_name IS NULL OR seller_name<>?)", (nm, str(ext), nm))
     vocab = Path("domain_vocab.txt").read_text(encoding="utf-8").replace("\n", "، ") if Path("domain_vocab.txt").exists() else ""
+    from app import system as sysm
+    _rt0 = sysm.load_runtime(Path(s.storage_dir))
+    if _rt0.get("key") and s.llm_provider == "deepseek":
+        s.deepseek_api_key = _rt0["key"]  # کلیدی که از پنل عوض شده بر .env مقدم است
     if llm is None:
         if s.llm_provider == "openrouter":  # مدل‌های :free هم هست؛ سقف رایگان: ۲۰ درخواست در دقیقه و ۵۰ در روز
             from app.analysis.openai_compat import OpenAICompatLLM
@@ -222,10 +238,112 @@ def create_app(settings: Settings | None = None, llm=None, stt_factory=None) -> 
         return {"real_cost_per_call": real, "spent_today": round(day, 4), "spent_30d": round(month, 4), "daily_budget": s.daily_budget_usd,
                 "estimated_remaining": round(total - spent_since, 4) if total else None, "wallet": bal, **st}
 
+    # --- مدیریت سیستم: پشتیبان، هشدار تلگرام، کلید API ---
+    bdir = sysm.backup_dir(storage)
+    rt_lock = asyncio.Lock()
+
+    def _sys_info():
+        rt = sysm.load_runtime(storage); al = rt.get("alert") or {}; bl = sysm.list_backups(bdir)
+        return {"version": VERSION, "backup": {"last": bl[0] if bl else None, "count": len(bl), "keep": sysm.KEEP_BACKUPS, "items": bl[:10], "auto": "روزانه"},
+                "alert": {"enabled": bool(al.get("enabled")), "chat_id": al.get("chat_id") or "", "threshold": float(al.get("threshold") or 1.0), "token_hint": sysm.hint(al.get("token")), "last": (rt.get("alert_state") or {}).get("last") or None},
+                "key": {"hint": sysm.hint(s.deepseek_api_key), "from_panel": bool(rt.get("key")), "provider": s.llm_provider}}
+
+    @app.get("/api/v1/system")
+    def system_info(_: str = Depends(auth)):
+        return _sys_info()
+
+    @app.post("/api/v1/system/backup")
+    def system_backup(user: str = Depends(auth)):
+        db.audit(user, "backup", None)
+        with db.lock:
+            info = sysm.run_backup(db.conn, bdir)
+        return {"ok": True, **_sys_info()}
+
+    @app.post("/api/v1/system/alert")
+    async def system_alert(b: AlertIn, user: str = Depends(auth)):
+        async with rt_lock:
+            rt = sysm.load_runtime(storage); old = rt.get("alert") or {}
+            tok = (b.token or "").strip() or old.get("token") or ""
+            if b.enabled and not (tok and b.chat_id.strip()):
+                raise HTTPException(400, "برای فعال‌سازی هشدار، توکن ربات و شناسه‌ی چت را وارد کنید.")
+            rt["alert"] = {"enabled": b.enabled, "token": tok, "chat_id": b.chat_id.strip(), "threshold": min(max(b.threshold, 0.1), 1000.0)}
+            sysm.save_runtime(storage, rt)
+        db.audit(user, "alert_config", None)
+        return _sys_info()
+
+    @app.post("/api/v1/system/alert/test")
+    async def system_alert_test(_: str = Depends(auth)):
+        al = sysm.load_runtime(storage).get("alert") or {}
+        if not (al.get("token") and al.get("chat_id")):
+            raise HTTPException(400, "ابتدا توکن ربات و شناسه‌ی چت را ذخیره کنید.")
+        ok, err = await sysm.send_telegram(al["token"], al["chat_id"], "✅ پیام آزمایشی: هشدار اعتبار تحلیل تماس فعال است.")
+        if not ok:
+            raise HTTPException(502, "ارسال نشد: " + err)
+        return {"ok": True}
+
+    @app.post("/api/v1/system/key")
+    async def system_key(b: KeyIn, user: str = Depends(auth)):
+        key = b.key.strip()
+        if s.llm_provider != "deepseek":
+            raise HTTPException(400, "تعویض کلید از پنل فقط برای سرویس فعلی (API سازگار با OpenAI) پشتیبانی می‌شود.")
+        if len(key) < 12 or " " in key:
+            raise HTTPException(400, "قالب کلید درست نیست.")
+        from app import credit as _cr
+        _cr._cache.update(t=0, v=None)
+        bal = await _cr.fetch_balance(s.llm_base_url, key, ttl=0)
+        if bal is None:
+            raise HTTPException(400, "کلید معتبر نیست یا سرویس در دسترس نیست؛ کلید قبلی دست‌نخورده ماند.")
+        async with rt_lock:
+            rt = sysm.load_runtime(storage); rt["key"] = key; sysm.save_runtime(storage, rt)
+        s.deepseek_api_key = key
+        if llm is not None and hasattr(llm, "api_key"):
+            llm.api_key = key
+        CREDIT.note_ok(); _cr._cache.update(t=0, v=None)
+        db.audit(user, "api_key_changed", None)
+        return {"ok": True, "wallet": bal, **_sys_info()}
+
+    async def _backup_loop():
+        await asyncio.sleep(60)
+        while True:
+            try:
+                bl = sysm.list_backups(bdir)
+                if not bl or time.time() - bl[0]["at"] > 23 * 3600:
+                    with db.lock:
+                        sysm.run_backup(db.conn, bdir)
+            except Exception:  # noqa: BLE001
+                pass
+            await asyncio.sleep(3600)
+
+    async def _alert_loop():
+        from app import credit as _cr
+        await asyncio.sleep(90)
+        while True:
+            try:
+                rt = sysm.load_runtime(storage)
+                if (rt.get("alert") or {}).get("enabled"):
+                    bal = await _cr.fetch_balance(s.llm_base_url, s.deepseek_api_key, ttl=0) if s.llm_provider == "deepseek" else None
+                    total = float(os.environ.get("CREDIT_TOPUP_USD") or 0) or None
+                    b = bal["balance_usd"] if bal and not (bal["limit_usd"] >= 1e6 and total) else (round(total - bal["used_usd"], 6) if bal and total else None)
+                    if b is not None and bal and bal["limit_usd"] >= 1e6 and not total:
+                        b = None  # کلید بدون سقف: موجودی قابل‌اتکا نیست
+                    blocked = CREDIT.blocked or (b is not None and b < 0.01)
+                    if sysm.should_alert(rt, b, blocked, time.time()):
+                        al = rt["alert"]; ok, _ = await sysm.send_telegram(al["token"], al["chat_id"], sysm.alert_text(b, blocked))
+                        if ok:
+                            rt["alert_state"]["last"] = time.time()
+                    sysm.save_runtime(storage, rt) if rt.get("alert_state") is not None else None
+            except Exception:  # noqa: BLE001
+                pass
+            await asyncio.sleep(300)
+
+    @app.on_event("startup")
+    async def _start_bg():
+        asyncio.create_task(_backup_loop()); asyncio.create_task(_alert_loop())
+
     @app.get("/api/v1/followups")
-    def followups_(days: int = 30, _: str = Depends(auth)):
+    def followups_(days: int = 30, done: int = 0, _: str = Depends(auth)):
         from app.reports import followups
-        return followups(db, min(max(days, 1), 180))
+        return followups(db, min(max(days, 1), 180), bool(done))
 
     @app.post("/api/v1/followups/{aid}/{kind}/done")
     def followup_done(aid: int, kind: str, user: str = Depends(auth)):

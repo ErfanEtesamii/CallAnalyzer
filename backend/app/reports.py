@@ -41,7 +41,7 @@ def _rows(db, since: float | None = None, limit: int = 400) -> list[dict]:
     return out
 
 
-def followups(db, days: int = 30) -> dict:
+def followups(db, days: int = 30, done_only: bool = False) -> dict:
     now = time.time()
     done = {(r["analysis_id"], r["kind"]) for r in db.q("SELECT analysis_id,kind FROM followup_state")}
     fu, ob = [], []
@@ -55,10 +55,11 @@ def followups(db, days: int = 30) -> dict:
         nb, li = res.get("next_best_action") or {}, res.get("lead_info") or {}
         when = flat(nb.get("suggested_followup")) or flat(li.get("followup_datetime"))
         what = flat(nb.get("recommendation")) or flat(li.get("agreed_next_step"))
-        if (when or what) and (r["id"], "followup") not in done:
+        isdone = lambda k: ((r["id"], k) in done) == done_only  # noqa: E731
+        if (when or what) and isdone("followup"):
             fu.append({**base, "kind": "followup", "when": when, "what": what})
         for i, o in enumerate((res.get("customer_status") or {}).get("objections") or []):
-            if isinstance(o, dict) and o.get("handled") is False and (r["id"], f"obj{i}") not in done:
+            if isinstance(o, dict) and o.get("handled") is False and isdone(f"obj{i}"):
                 ob.append({**base, "kind": f"obj{i}", "type": flat(o.get("type")), "quote": flat(o.get("quote")), "timestamp": flat(o.get("timestamp"))})
     return {"followups": fu, "objections": ob}
 

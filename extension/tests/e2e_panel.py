@@ -57,6 +57,17 @@ with sync_playwright() as p:
 
     pg.locator(".wl-refresh").click(); pg.wait_for_timeout(400)
     check("wallet: refresh button redraws", pg.locator("#wallet:not([hidden])").count() == 1 and "حساب API" in pg.inner_text("#wallet"))
+    pg.locator(".wl-sys").click(); pg.wait_for_selector(".sys-card", timeout=5000)
+    check("system: three cards", pg.locator(".sys-card").count() == 3)
+    pg.locator(".sys-card .btn.primary").first.click(); pg.wait_for_timeout(400)
+    check("system: backup now posts", any(x[0] == "/api/v1/system/backup" for x in pg.evaluate("window.__posts||[]")))
+    pg.locator(".sys-sw").click(); pg.locator(".sys-card").nth(1).locator("input").nth(0).fill("123:abc"); pg.locator(".sys-card").nth(1).locator("input").nth(1).fill("55"); pg.locator(".sys-card").nth(1).locator(".btn.primary").click(); pg.wait_for_timeout(400)
+    check("system: alert save posts json", any(x[0] == "/api/v1/system/alert" and '"enabled":true' in x[1] for x in pg.evaluate("window.__posts||[]")))
+    pg.locator(".sys-card").nth(2).locator("input").fill("sk-newkey-123456789"); pg.locator(".sys-card").nth(2).locator(".btn.primary").click(); pg.wait_for_timeout(400)
+    check("system: key replace posts", any(x[0] == "/api/v1/system/key" for x in pg.evaluate("window.__posts||[]")))
+    pg.goto(URL + "?tab=attention"); pg.wait_for_selector(".dn-wrap", timeout=8000); pg.locator(".dn-wrap .wk-toggle").click(); pg.wait_for_selector(".dn-row", timeout=4000)
+    pg.locator(".dn-row .btn").click(); pg.wait_for_timeout(500)
+    check("attention: undo done sends DELETE", any(x[0].startswith("DELETE /api/v1/followups/3/followup/done") for x in pg.evaluate("window.__posts||[]")))
     pg.goto(URL + "?blocked=1"); pg.wait_for_selector("#wallet:not([hidden])", timeout=8000)
     check("wallet: blocked state", pg.locator("#wallet.bad, #wallet [class*=bad], #wallet [class*=blocked]").count() > 0 or "تمام" in pg.inner_text("#wallet"))
 
