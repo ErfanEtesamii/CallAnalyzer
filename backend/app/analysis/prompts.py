@@ -6,7 +6,7 @@ from pathlib import Path
 
 from app.analysis.rubric_loader import Rubric
 
-PROMPT_VERSION = "1.0.0"
+PROMPT_VERSION = "1.1.0"
 _BASE = (Path(__file__).parent / "_system_prompt.txt").read_text(encoding="utf-8")
 
 
@@ -17,8 +17,10 @@ def build_system_blocks(rubric: Rubric) -> list[dict]:
         "objection_type": rubric.ids("objection_type_ids"), "seller_style": rubric.ids("seller_style_ids"),
         "sales_stages": rubric.ids("sales_stage_ids"), "criteria_ids": [c["id"] for c in rubric.criteria],
     }
+    training = (f"<company_training>\n{rubric.training_md}\n</company_training>\n\n" if rubric.training_md.strip() else "")
     text = (f"{_BASE}\n\n<rubric>\n{rubric.rubric_md}\n</rubric>\n\n"
             f"<business_context>\n{rubric.business_md}\n</business_context>\n\n"
+            f"{training}"
             f"<allowed_ids>\n{json.dumps(enums, ensure_ascii=False)}\n</allowed_ids>")
     return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
 

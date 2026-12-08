@@ -310,3 +310,13 @@ def test_seller_names_refresh_existing_rows(tmp_path):
     aid = db.create_analysis(unique_id="n1", filename="x", call_datetime="2026-01-01 10:00:00", seller_ext="14", seller_name="قدیمی", status="done")
     create_app(s, llm=object(), stt_factory=lambda: None)
     assert db.get(aid)["seller_name"] == "خانم حیدریان"
+
+
+def test_company_training_in_prompt():
+    from app.analysis.prompts import build_system_blocks
+    assert RUBRIC.training_md.strip(), "rubric/company_training.md باید بارگذاری شود"
+    text = build_system_blocks(RUBRIC)[0]["text"]
+    assert "<company_training>" in text and "Assumptive Close" in text and "ساندویچی" in text
+    import dataclasses
+    no = dataclasses.replace(RUBRIC, training_md="")
+    assert "</company_training>" not in build_system_blocks(no)[0]["text"]

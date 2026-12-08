@@ -13,6 +13,7 @@ class Rubric:
     config: dict
     rubric_md: str
     business_md: str
+    training_md: str = ""
 
     @property
     def criteria(self) -> list[dict]:
@@ -36,6 +37,8 @@ def load_rubric(rubric_dir: str | Path) -> Rubric:
     schema = json.loads((d / "rubric.schema.json").read_text(encoding="utf-8"))
     if cfg["rubric_version"] != schema["rubric_version"]:
         raise ValueError("نسخه‌ی config و schema روبریک یکسان نیست")
+    tf = d / "company_training.md"  # اختیاری: آموزش‌های رسمی مجموعه
     return Rubric(cfg["rubric_version"], schema, cfg,
                   (d / "rubric.md").read_text(encoding="utf-8"),
-                  (d / "business_context.md").read_text(encoding="utf-8"))
+                  (d / "business_context.md").read_text(encoding="utf-8"),
+                  tf.read_text(encoding="utf-8") if tf.exists() else "")
