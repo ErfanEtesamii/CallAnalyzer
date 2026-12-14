@@ -57,9 +57,8 @@ def compute_talk_share(result: dict, metrics: dict | None, config: dict) -> dict
     t = str(disc.get("type") or "").upper()
     conf = float(disc.get("confidence") or 0)
     types = cfg.get("types") or {}
-    if t not in VALID or t not in types or conf < float(cfg.get("min_confidence_for_verdict", 0.35)):
-        out.update({"disc_type": t if t in VALID else None, "verdict": "unknown",
-                    "note": "تیپ شخصیتی با اطمینان کافی تشخیص داده نشد؛ فقط سهم صحبت نمایش داده می‌شود."})
+    if t not in VALID or t not in types:
+        out.update({"disc_type": None, "verdict": "unknown", "note": "تیپ شخصیتی مشخص نشد؛ فقط سهم صحبت نمایش داده می‌شود."})
         return out
     info = types[t]
     lo, hi = info["range"]; target = float(info["target"])
@@ -67,12 +66,14 @@ def compute_talk_share(result: dict, metrics: dict | None, config: dict) -> dict
     mismatch = gap > float(cfg.get("mismatch_margin_pct", 15))
     if mismatch:  # سهم صحبت با تیپ همخوان نیست؛ احتمالاً تیپ اشتباه است
         conf = conf * float(cfg.get("mismatch_conf_factor", 0.6))
-        if conf < float(cfg.get("min_confidence_for_verdict", 0.35)):
-            out.update({"disc_type": t, "verdict": "unknown", "mismatch": True,
-                        "note": "سهم صحبت مشتری با تیپ تشخیص‌داده‌شده همخوان نیست؛ تشخیص تیپ کم‌اعتبار است."})
-            return out
-    ratio = customer / target if target else 1.0
+    low = conf < float(cfg.get("min_confidence_for_verdict", 0.35))
     verdict = "below" if customer < lo else ("above" if customer > hi else "within")
+    # موقعیت در گرادیان: کف بازه ← قرمز (۰)، سقف بازه ← سبز (۱)
+    pos = 0.5 if hi == lo else max(0.0, min(1.0, (customer - lo) / (hi - lo)))
     out.update({"disc_type": t, "disc_name": info["name"], "target_pct": target, "range": [lo, hi],
-                "ratio": round(ratio, 2), "verdict": verdict, "mismatch": mismatch, "disc_confidence": round(conf, 2)})
+                "pos": round(pos, 3), "verdict": verdict, "mismatch": mismatch,
+                "low_confidence": low, "disc_confidence": round(conf, 2)})
+    if low:
+        out["note"] = ("سهم صحبت مشتری با تیپ تشخیص‌داده‌شده همخوان نیست؛ تشخیص تیپ کم‌اعتبار است." if mismatch
+                       else "اطمینان تشخیص تیپ پایین است (مکالمه کوتاه یا نشانه‌ها کم).")
     return out

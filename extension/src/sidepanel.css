@@ -1162,3 +1162,10 @@ button.hk:hover,button.hk.on{background:rgba(255,255,255,.14);border-color:rgba(
 .hk-tms{display:inline-flex;flex-wrap:wrap;gap:4px}
 .hk-chip{font:inherit;font-size:10.5px;direction:ltr;padding:1px 7px;border-radius:99px;border:1px solid var(--hero-line);background:rgba(255,255,255,.08);color:inherit;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.hk-box{animation:none}}
+
+.disc-chip{display:inline-flex;gap:3px;align-items:center;padding:2px 9px;border-radius:99px;background:rgba(255,255,255,.12);border:1px solid var(--hero-line);font-size:12px}
+.disc-chip b{direction:ltr;font-weight:800}.disc-chip.low{opacity:.8;border-style:dashed}
+.ts-scale{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,hsl(0 72% 46%),hsl(60 72% 46%),hsl(120 72% 46%));margin:3px 0}
+.ts-scale{direction:ltr}.ts-scale i{position:absolute;top:-3px;width:3px;height:12px;border-radius:2px;background:#fff;margin-inline-start:-1px;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.ts-warn{font-size:11.5px;color:#ffd180}
+.hk-cat{font-size:10.5px;opacity:.7;padding:0 6px;border-radius:99px;border:1px solid var(--hero-line)}

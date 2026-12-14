@@ -180,12 +180,18 @@ class Analyzer:
     def core_fingerprint(self, text: str, seller: str | None, meta: dict, hint: str | None) -> str:
         r = self.rubric
         cfg = {k: v for k, v in r.config.items() if k not in {"disc", "lexicons"}}
-        lex = {k: v for k, v in (r.config.get("lexicons") or {}).items() if k != "negative_words"}
+        lex = {k: v for k, v in (r.config.get("lexicons") or {}).items() if k != "negative_lexicon"}
         return _h(prompts._BASE, r.rubric_md, r.business_md, r.training_md, r.schema, cfg, lex, self.model,
                   text, seller or "", meta.get("seller_name") or "", meta.get("direction") or "", hint or "")
 
     def addon_fingerprint(self, text: str, seller: str | None) -> str:
         return _h(prompts.addon_text(self.rubric), self.model, text, seller or "")
+
+    @staticmethod
+    def customer_name(result: dict) -> str | None:
+        nm = ((result.get("lead_info") or {}).get("contact_name") or (result.get("customer_status") or {}).get("customer_name") or "")
+        nm = str(nm).strip()
+        return nm if nm and nm.lower() not in {"unknown", "null", "none", "نامشخص"} else None
 
     def _recompute_code(self, result: dict, metrics: dict) -> dict:
         """بخش‌های محاسبه‌شده در کد (بدون LLM): تیپ DISC از محورها، سهم صحبت، متریک‌ها."""
@@ -208,7 +214,8 @@ class Analyzer:
             raise LLMError("llm_bad_output", "خروجی افزونه معتبر نبود.")
         tech = raw.get("techniques_used")
         tech = [str(x).strip() for x in tech if str(x).strip()][:10] if isinstance(tech, list) else []
-        return {"disc": raw["disc"], "techniques_used": tech}
+        nm = str(raw.get("customer_name") or "").strip()
+        return {"disc": raw["disc"], "techniques_used": tech, "customer_name": nm or None}
 
     async def analyze(self, transcript: Transcript, meta: dict, *, seller_speaker: str | None = None,
                       call_type_hint: str | None = None, prev: dict | None = None, prev_prompt_version: str | None = None,
@@ -237,10 +244,14 @@ class Analyzer:
                     add = await self._addon_call(plain_for_verify if not self.redact_pii else text, meta, metrics, usage_total)
                     result.setdefault("customer_status", {}).update({"disc": add["disc"]})
                     result.setdefault("seller_performance", {})["techniques_used"] = add["techniques_used"]
+                    if add.get("customer_name"):
+                        result["customer_status"]["customer_name"] = add["customer_name"]
                 except Exception as e:  # noqa: BLE001  خرابی افزونه نباید نتیجه‌ی سالم قبلی را خراب کند
                     log.warning("addon update failed, falling back to full analysis: %s", e)
                     result = None
             if result is not None:
+                if seller_speaker and self.customer_name(result):  # نام مشتری از نتیجه‌ی قبلی/افزونه برای شمارش
+                    metrics = compute_metrics(segs, seller_speaker, lex, self.customer_name(result))
                 self._recompute_code(result, metrics)
                 result["fingerprints"] = {"core": fp_core, "addon": fp_addon}
                 result["analysis_mode"] = mode
@@ -266,10 +277,9 @@ class Analyzer:
             raise LLMError("llm_bad_output", f"خروجی مدل زبانی با قالب تحلیل جور نبود (فیلدها: {bad_fields}).")
         result = model_obj.model_dump(mode="json")
         try:  # شمارش نام مشتری نیاز به نام استخراج‌شده توسط مدل دارد
-            nm = ((result.get("lead_info") or {}).get("contact_name") or "").strip()
-            if nm and seller_speaker and nm.lower() not in {"unknown", "null", "none"}:
-                metrics = compute_metrics(segs, seller_speaker, lex, nm.split()[0])
-        except Exception:
+            if seller_speaker and self.customer_name(result):
+                metrics = compute_metrics(segs, seller_speaker, lex, self.customer_name(result))
+        except Exception:  # noqa: BLE001
             log.exception("name metric failed")
         final = self.finalize(result, plain_for_verify, metrics)
         final["fingerprints"], final["analysis_mode"] = {"core": fp_core, "addon": fp_addon}, "full"

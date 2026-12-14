@@ -16,24 +16,45 @@ def _count(patterns: list[str], text: str) -> int:
     return sum(len(re.findall(re.escape(p), text)) for p in patterns)
 
 
-def _hits(words: list[str], text: str) -> list[str]:
-    """کلمه‌های فهرست که در متن آمده‌اند (هر وقوع یک بار، به ترتیب)."""
-    ws = set(words)
-    toks = re.findall(r"[\w\u200c]+", text)
-    out = [t for t in toks if t in ws]
-    for w in ws:
-        if " " in w or "\u200c" in w:
-            out += [w] * len(re.findall(re.escape(w), text))
+def _norm(t: str) -> str:
+    """نیم‌فاصله و فاصله‌ی اضافه یکسان می‌شود تا «می‌دونم» و «میدونم» یکی حساب شوند."""
+    return re.sub(r"\s+", " ", t.replace("\u200c", "").replace("ي", "ی").replace("ك", "ک")).strip()
+
+
+def _lexicon_hits(lexicon: dict, text: str) -> list[tuple[str, str]]:
+    """[(دسته, عبارت)] برای هر وقوع؛ عبارت تک‌کلمه‌ای فقط به‌صورت کلمه‌ی کامل، چندکلمه‌ای به‌صورت زیررشته."""
+    t = _norm(text)
+    toks = re.findall(r"[\w]+", t)
+    out: list[tuple[str, str]] = []
+    for cat, spec in lexicon.items():
+        if not isinstance(spec, dict):
+            continue
+        seen: set[str] = set()
+        for w in spec.get("words", []):
+            nw = _norm(w)
+            if not nw or nw in seen:  # املاهای هم‌ارز (نیم‌فاصله/بدون) دوبار شمرده نشود
+                continue
+            seen.add(nw)
+            if " " in nw:
+                out += [(cat, w)] * len(re.findall(re.escape(nw), t))
+            else:
+                out += [(cat, w)] * sum(1 for x in toks if x == nw)
     return out
 
 
-def _count_words(words: list[str], text: str) -> int:
-    toks = re.findall(r"[\w‌]+", text)
-    ws = {w for w in words}
-    return sum(1 for t in toks if t in ws) + sum(len(re.findall(re.escape(w), text)) for w in ws if " " in w or "‌" in w)
+_TITLES = {"آقای", "اقای", "خانم", "دکتر", "مهندس", "جناب", "استاد", "سرکار", "حاج", "حاجی", "آقا", "بانو"}
 
 
-def compute_metrics(segments: list[Segment], seller: str | None, lex: dict, customer_name: str | None = None) -> dict:
+def name_tokens(name: str | list[str] | None) -> list[str]:
+    """نام مشتری ← توکن‌های معنادار بدون لقب؛ جزوه می‌گوید به‌جای فامیل از لقب‌ها استفاده نشود."""
+    if not name:
+        return []
+    raw = name if isinstance(name, list) else str(name).split()
+    toks = [_norm(x) for x in raw if x]
+    return [x for x in toks if len(x) >= 3 and x not in {_norm(t) for t in _TITLES}]
+
+
+def compute_metrics(segments: list[Segment], seller: str | None, lex: dict, customer_name: str | list[str] | None = None) -> dict:
     segments = [s for s in segments if s.speaker not in SPECIAL]  # موسیقی/تلفن گویا گفتگوی انسانی نیست
     if not seller or not any(s.speaker for s in segments):
         return {"available": False, "reason": "تفکیک گوینده در دسترس نیست"}
@@ -62,15 +83,24 @@ def compute_metrics(segments: list[Segment], seller: str | None, lex: dict, cust
     seller_text = " ".join(s.text for s in sel)
     wpm = _words(seller_text) / (st / 60) if st > 1 else None
     price = next((s.start for s in segs if s.speaker == seller and re.search(r"قیمت|تومان|هزینه|ریال", s.text)), None)
-    name_cnt = seller_text.count(customer_name) if customer_name else None
-    neg_words = lex.get("negative_words", [])
-    neg_found: dict[str, dict] = {}
+    ntoks = name_tokens(customer_name)
+    name_times, name_cnt = [], None
+    if ntoks:
+        name_cnt = 0
+        for sg in sel:
+            nt = _norm(sg.text)
+            k = sum(len(re.findall(r"(?<![\w])" + re.escape(x) + r"(?![\w])", nt)) for x in ntoks)
+            if k:
+                name_cnt += k
+                name_times.append(round(sg.start, 1))
+    neg_lex = lex.get("negative_lexicon", {})
+    neg_found: dict[tuple[str, str], dict] = {}
     for sg in sel:
-        for w in _hits(neg_words, sg.text):
-            e = neg_found.setdefault(w, {"word": w, "count": 0, "times": []})
+        for cat, w in _lexicon_hits(neg_lex, sg.text):
+            e = neg_found.setdefault((cat, w), {"word": w, "category": cat, "label": neg_lex[cat].get("label", cat), "count": 0, "times": []})
             e["count"] += 1
             e["times"].append(round(sg.start, 1))
-    name_times = [round(sg.start, 1) for sg in sel if customer_name and customer_name in sg.text]
+    neg_total = sum(e["count"] for e in neg_found.values())
     return {
         "available": True,
         "talk_ratio_seller_vs_customer": round(st / ct, 2) if ct > 0 else None,
@@ -80,9 +110,9 @@ def compute_metrics(segments: list[Segment], seller: str | None, lex: dict, cust
         "longest_seller_monologue_seconds": round(longest, 1),
         "avg_response_latency_after_customer_question": round(sum(lat) / len(lat), 2) if lat else None,
         "speech_rate_wpm_seller": round(wpm) if wpm else None,
-        "negative_word_count": _count_words(neg_words, seller_text),
-        "negative_words_found": sorted(neg_found.values(), key=lambda e: -e["count"]),
-        "name_usage_times": name_times, "customer_name_used": customer_name,
+        "negative_word_count": neg_total,
+        "negative_words_found": sorted(neg_found.values(), key=lambda e: (-e["count"], e["word"])),
+        "name_usage_times": name_times, "customer_name_used": " ".join(ntoks) or None,
         "hedging_word_count": _count(lex.get("hedging_words", []), seller_text),
         "invite_no_question_count": _count(lex.get("invite_no_patterns", []), seller_text),
         "name_usage_count": name_cnt,

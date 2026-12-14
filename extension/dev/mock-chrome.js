@@ -26,10 +26,10 @@
     result: {
       call_validity: { is_analyzable: true, call_type: 'cold_new' }, summary: 'تماس سرد با مدیر منابع انسانی؛ علاقه‌ی اولیه و درخواست کاتالوگ.',
       participants: { seller_speaker: 'S1', customer_speaker: 'S2' },
-      computed_metrics: { available: true, negative_word_count: 4, name_usage_count: 3, customer_name_used: 'استادی', name_usage_times: [3, 41, 95], negative_words_found: [{ word: 'نمیشه', count: 2, times: [52, 110] }, { word: 'متأسفانه', count: 1, times: [75] }, { word: 'گرونه', count: 1, times: [88] }] },
+      computed_metrics: { available: true, negative_word_count: 4, name_usage_count: 3, customer_name_used: 'استادی', name_usage_times: [3, 41, 95], negative_words_found: [{ word: 'نه', label: 'پاسخ منفی/رد', category: 'negative_answer', count: 2, times: [52, 110] }, { word: 'فکر می‌کنم', label: 'عبارت تردیدآمیز', category: 'hedging', count: 1, times: [75] }, { word: 'در واقع', label: 'عبارت پُرکننده', category: 'filler', count: 1, times: [88] }] },
       overall: { score: 72, grade: 'B', rank_label: 'خوب', confidence: .82, headline: 'شروع حرفه‌ای و کشف نیاز خوب؛ اعتراض قیمت بدون پرسش عمیق رد شد.' },
       warnings: ['تفکیک گوینده‌ها با اطمینان متوسط انجام شده است.'],
-      talk_share: { available: true, basis: 'seconds', customer_pct: 62.4, seller_pct: 37.6, disc_type: 'I', disc_name: 'اجتماعی', target_pct: 50, range: [40, 60], ratio: 1.25, verdict: 'above', disc_confidence: 0.7 },
+      talk_share: { available: true, basis: 'seconds', customer_pct: 47, seller_pct: 53, disc_type: 'D', disc_name: 'غالب', target_pct: 15, range: [10, 20], pos: 1, verdict: 'above', mismatch: true, low_confidence: true, note: 'سهم صحبت مشتری با تیپ تشخیص‌داده‌شده همخوان نیست؛ تشخیص تیپ کم‌اعتبار است.', disc_confidence: 0.3 },
       customer_status: { stage: 'warm_followup', interest_level: 7, disc: { type: 'I', confidence: 0.7, reasoning: 'جمله‌های بلند و پرانرژی، داستان‌گویی درباره‌ی مناسبت‌های سازمان' },
         buying_signals: [{ timestamp: '00:44', quote: 'قیمت‌ها چطوره؟' }, { timestamp: '01:40', quote: 'کاتالوگ رو بفرستید ببینم' }],
         objections: [{ timestamp: '01:12', type: 'price', quote: 'کمی گرونه به نظر میاد', handled: false }] },

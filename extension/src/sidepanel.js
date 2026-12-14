@@ -163,31 +163,43 @@ function callStrip(a, r, jump) {
   return wrap;
 }
 
+function discChip(r) {
+  const t = r.talk_share || {}, d = (r.customer_status || {}).disc || {};
+  const ty = t.disc_type || d.type; if (!ty) return null;
+  const nm = t.disc_name || ({ D: 'غالب', I: 'اجتماعی', S: 'ثابت‌قدم', C: 'دقیق' })[ty] || '';
+  const c = el('span', 'disc-chip' + (t.low_confidence ? ' low' : ''), null, { title: 'تیپ شخصیتی مشتری (DISC)' + (t.low_confidence ? ' — تخمینی' : '') });
+  c.append(el('b', null, ty), document.createTextNode(' ' + nm + (t.low_confidence ? ' (تخمینی)' : '')));
+  return c;
+}
+
 function talkShare(r) {
   const t = r.talk_share; if (!t || !t.available) return null;
   const wrap = el('div', 'ts-wrap');
   const pct = Math.max(0, Math.min(100, t.customer_pct));
-  const known = t.verdict && t.verdict !== 'unknown';
-  const hue = known ? Math.max(0, Math.min(120, 60 + ((t.ratio || 1) - 1) * 120)) : 210;
+  const typed = !!t.disc_type && t.pos != null;
+  const hue = typed ? Math.round(t.pos * 120) : 210; /* کف بازه‌ی تیپ = قرمز، سقف = سبز */
   const ring = el('div', 'ts-ring', null, { role: 'img', 'aria-label': `سهم صحبت مشتری ${fa.format(Math.round(pct))} درصد` });
-  ring.style.setProperty('--col', `hsl(${hue} 70% 46%)`);
+  ring.style.setProperty('--col', `hsl(${hue} 72% 46%)`);
   const inner = el('div', 'ts-in'); inner.append(el('b', null, fa.format(Math.round(pct)) + '٪'), el('small', null, 'مشتری'));
   ring.append(inner);
-  if (known) { const tk = el('i', 'ts-tick'); tk.style.setProperty('--a', (t.target_pct * 3.6) + 'deg'); ring.append(tk); }
+  if (typed) { const tk = el('i', 'ts-tick'); tk.style.setProperty('--a', (t.target_pct * 3.6) + 'deg'); ring.append(tk); }
   ring.style.setProperty('--p', '0');
   requestAnimationFrame(() => ring.style.setProperty('--p', String(pct)));
   const tx = el('div', 'ts-tx');
   tx.append(el('div', 'ts-h', 'سهم صحبت مشتری'));
   tx.append(el('div', 'ts-s', `مشتری ${fa.format(Math.round(pct))}٪ · کارشناس ${fa.format(Math.round(t.seller_pct))}٪`));
-  if (known) {
-    const msg = t.verdict === 'above' ? 'بیشتر از انتظار تیپش حرف زده؛ کشف نیاز خوب بوده'
-      : t.verdict === 'below' ? 'کمتر از انتظار تیپش حرف زده؛ با سؤال‌های بازتر می‌شد بیشتر به حرف بیاید' : 'در محدوده‌ی طبیعی تیپش';
-    const d = el('div', 'ts-d'); d.append(el('span', 'ts-badge', `${t.disc_type} · ${t.disc_name}`), document.createTextNode(` انتظار حدود ${fa.format(t.target_pct)}٪ (${fa.format(t.range[0])}–${fa.format(t.range[1])})`));
-    tx.append(d, el('div', 'ts-m', msg));
-  } else tx.append(el('div', 'ts-m', t.note || 'تیپ شخصیتی مشخص نشد.'));
   const dd = (r.customer_status || {}).disc || {};
-  if (dd.reasoning && known) tx.append(el('div', 'ts-r', dd.reasoning));
-  if (known && t.verdict === 'below' && dd.talk_coaching) tx.append(el('div', 'ts-tip', '💡 ' + dd.talk_coaching));
+  if (typed) {
+    const msg = t.verdict === 'above' ? 'بیشتر از سقف انتظار تیپش حرف زده' : t.verdict === 'below' ? 'کمتر از کف انتظار تیپش حرف زده؛ با سؤال‌های بازتر می‌شد بیشتر به حرف بیاید' : 'در محدوده‌ی طبیعی تیپش';
+    const d = el('div', 'ts-d'); const chip = discChip(r); if (chip) d.append(chip);
+    d.append(document.createTextNode(` انتظار ${fa.format(t.range[0])} تا ${fa.format(t.range[1])}٪ (کف قرمز ← سقف سبز)`));
+    tx.append(d);
+    const bar = el('div', 'ts-scale'); const mk = el('i'); mk.style.left = (t.pos * 100) + '%'; bar.append(mk); tx.append(bar);
+    tx.append(el('div', 'ts-m', msg));
+    if (t.note) tx.append(el('div', 'ts-warn', '⚠️ ' + t.note));
+    if (dd.reasoning) tx.append(el('div', 'ts-r', dd.reasoning));
+    if (t.verdict === 'below' && dd.talk_coaching) tx.append(el('div', 'ts-tip', '💡 ' + dd.talk_coaching));
+  } else tx.append(el('div', 'ts-m', t.note || 'تیپ شخصیتی مشخص نشد.'));
   wrap.append(ring, tx);
   return wrap;
 }
@@ -200,18 +212,18 @@ function heroKpis(r, jump) {
   const chip = (t, label) => { const b = el('button', 'hk-chip', label); if (t != null && jump) { b.onclick = () => jump(t); b.title = 'پخش از ' + mmss(t); } return b; };
   const defs = [
     { k: 'neg', l: 'کلمات منفی', v: m.negative_word_count, title: 'کلمات منفی که کارشناس به کار برده',
-      body: () => negs && negs.length ? negs.map((e) => { const d = el('div', 'hk-row'); d.append(el('b', null, '«' + e.word + '»'), el('span', null, '× ' + fa.format(e.count))); const w = el('span', 'hk-tms'); (e.times || []).slice(0, 6).forEach((t) => w.append(chip(t, mmss(t)))); d.append(w); return d; }) : [el('p', 'hk-n', 'کلمه‌ی منفی ثبت نشده (یا جزئیات این تماس ذخیره نشده؛ «تحلیل مجدد» بزن).')] },
+      body: () => negs && negs.length ? negs.map((e) => { const d = el('div', 'hk-row'); d.append(el('b', null, '«' + e.word + '»'), el('span', 'hk-cat', e.label || ''), el('span', null, '× ' + fa.format(e.count))); const w = el('span', 'hk-tms'); (e.times || []).slice(0, 6).forEach((t) => w.append(chip(t, mmss(t)))); d.append(w); return d; }) : [el('p', 'hk-n', 'کلمه‌ی منفی ثبت نشده (یا جزئیات این تماس ذخیره نشده؛ «تحلیل مجدد» بزن).')] },
     { k: 'tec', l: 'تکنیک فروش', v: tech ? tech.length : null, title: tech ? tech.join('، ') : '',
       body: () => tech && tech.length ? tech.map((t) => { const d = el('div', 'hk-row'); d.append(el('span', null, '• ' + t)); return d; }) : [el('p', 'hk-n', 'تکنیکی ثبت نشده.')] },
     { k: 'nam', l: 'نام مشتری', v: m.name_usage_count, title: 'دفعاتی که کارشناس نام مشتری را گفته',
-      body: () => { const rows = []; if (m.customer_name_used) rows.push(el('p', 'hk-n', 'نام شناسایی‌شده: «' + m.customer_name_used + '»')); if (nameT && nameT.length) { const d = el('div', 'hk-row'); d.append(el('span', null, 'زمان‌ها:')); const w = el('span', 'hk-tms'); nameT.slice(0, 12).forEach((t) => w.append(chip(t, mmss(t)))); d.append(w); rows.push(d); } else rows.push(el('p', 'hk-n', 'زمانی ثبت نشده.')); return rows; } },
-  ].filter((d) => d.v != null);
+      body: () => { const rows = []; if (m.customer_name_used) rows.push(el('p', 'hk-n', 'نام شناسایی‌شده: «' + m.customer_name_used + '»')); if (nameT && nameT.length) { const d = el('div', 'hk-row'); d.append(el('span', null, 'زمان‌ها:')); const w = el('span', 'hk-tms'); nameT.slice(0, 12).forEach((t) => w.append(chip(t, mmss(t)))); d.append(w); rows.push(d); } else rows.push(el('p', 'hk-n', m.customer_name_used ? 'کارشناس نام مشتری را نگفته است.' : 'نام مشتری در گفتگو شناسایی نشد (یا «تحلیل مجدد» لازم است).')); return rows; } },
+  ].filter((d) => d.v != null || m.available);
   if (!defs.length) return null;
   const wrap = el('div', 'hk-wrap'), g = el('div', 'hk-grid'), box = el('div', 'hk-box'); box.hidden = true;
   let cur = null;
   defs.forEach((d) => {
     const b = el('button', 'hk ' + d.k, null, { title: d.title || '', 'aria-expanded': 'false' });
-    b.append(el('b', null, fa.format(d.v)), el('small', null, d.l));
+    b.append(el('b', null, d.v == null ? '—' : fa.format(d.v)), el('small', null, d.l));
     b.onclick = () => {
       if (cur === d.k) { cur = null; box.hidden = true; g.querySelectorAll('.hk').forEach((x) => { x.setAttribute('aria-expanded', 'false'); x.classList.remove('on'); }); return; }
       cur = d.k; box.replaceChildren(el('div', 'hk-h', d.l), ...d.body()); box.hidden = false;
@@ -242,6 +254,7 @@ function hero(a, r, jump) {
   s.append(el('p', 'headline', o.headline || r.summary || ''));
   const meta = el('div', 'meta');
   [['calendar', dateFa(a.call_datetime)], ['phone', a.dst_masked, 'ltr'], ['clock', a.real_duration ? mmss(a.real_duration) : '']].forEach(([i, t, c]) => { if (t) meta.append(withIcon(i, t, c)); });
+  { const dc = discChip(r); if (dc) meta.append(dc); }
   s.append(meta);
   if (a.transcript && a.transcript.segments.length) s.append(callStrip(a, r, jump));
   { const ts = talkShare(r); if (ts) s.append(ts); const hk = heroKpis(r, jump); if (hk) s.append(hk); }
