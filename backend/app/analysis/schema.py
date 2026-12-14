@@ -101,6 +101,22 @@ def build_result_model(r: Rubric) -> type[BaseModel]:
     return Result
 
 
+DISC_SCHEMA: dict = {"type": "object", "properties": {
+    "pace": {"type": "number", "minimum": 0, "maximum": 10}, "priority": {"type": "number", "minimum": 0, "maximum": 10},
+    "type": {"type": ["string", "null"], "enum": ["D", "I", "S", "C", None]},
+    "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "reasoning": {"type": "string"},
+    "talk_coaching": {"type": "string"},
+    "evidence": {"type": "array", "items": {"type": "object", "properties": {
+        "timestamp": {"type": "string"}, "quote": {"type": "string"}}}}}}
+
+
+def addon_tool_schema() -> dict[str, Any]:
+    return {"name": "submit_addon", "description": "ارسال DISC مشتری و تکنیک‌های فروش.",
+            "input_schema": {"type": "object", "required": ["disc"], "properties": {
+                "disc": DISC_SCHEMA,
+                "techniques_used": {"type": "array", "items": {"type": "string"}}}}}
+
+
 def tool_schema(r: Rubric) -> dict[str, Any]:
     """JSON Schema ابزار submit_analysis برای tool use."""
     ev = {"type": "object", "properties": {"timestamp": {"type": "string"}, "speaker": {"type": "string"},
@@ -129,11 +145,7 @@ def tool_schema(r: Rubric) -> dict[str, Any]:
                 "interest_level": {"type": "number", "minimum": 0, "maximum": 10},
                 "buying_signals": {"type": "array", "items": obj}, "objections": {"type": "array", "items": obj},
                 "decision_maker": {"type": "string"}, "sentiment_trajectory": {"type": "string"},
-                "disc": {"type": "object", "properties": {
-                    "type": {"type": ["string", "null"], "enum": ["D", "I", "S", "C", None]},
-                    "secondary": {"type": ["string", "null"], "enum": ["D", "I", "S", "C", None]},
-                    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
-                    "reasoning": {"type": "string"}, "evidence": {"type": "array", "items": obj}}}}},
+                "disc": DISC_SCHEMA}},
             "lead_info": obj, "seller_performance": obj, "next_best_action": obj, "coaching": obj,
             "warnings": {"type": "array", "items": {"type": "string"}}}},
     }

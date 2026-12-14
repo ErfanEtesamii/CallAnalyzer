@@ -257,7 +257,7 @@
   "disc": {
     "description": "سهم مورد انتظار صحبت‌کردن مشتری (درصد از کل زمان گفتگوی انسانی) بر اساس تیپ شخصیتی DISC؛ قابل ویرایش توسط مالک پروژه",
     "min_total_talk_seconds": 45,
-    "min_confidence_for_verdict": 0.35,
+    "min_confidence_for_verdict": 0.4,
     "types": {
       "D": {
         "name": "غالب",
@@ -295,6 +295,8 @@
           40
         ]
       }
-    }
+    },
+    "mismatch_margin_pct": 15,
+    "mismatch_conf_factor": 0.6
   }
 }

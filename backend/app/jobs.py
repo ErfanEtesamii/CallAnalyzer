@@ -267,17 +267,20 @@ class Pipeline:
         self.db.save_result(aid, res, "none", None)
         self.set_status(aid, "done")
 
-    async def analyze_transcript(self, aid: int, tr: Transcript, seller_speaker: str | None = None) -> None:
+    async def analyze_transcript(self, aid: int, tr: Transcript, seller_speaker: str | None = None,
+                                 reuse_prev: bool = False, force: bool = False) -> None:
         a = self.db.get(aid)
         self.set_status(aid, "analyzing", error_code=None, error_message=None)
         seller = seller_speaker or guess_roles(tr.segments)
         meta = {"call_datetime": a["call_datetime"], "duration_seconds": a["real_duration"], "direction": a["direction"],
                 "seller_name": a["seller_name"]}
+        prev = a.get("result") if reuse_prev else None
+        prev_pv = (self.db.q("SELECT prompt_version FROM results WHERE analysis_id=?", (aid,)) or [{}])[0].get("prompt_version") if prev else None
         self.analyzer.last_usage = {}
         exp = float(os.environ.get("LLM_EXPECTED_CHARS") or 7000)
         progress_cb.set(lambda n, _a=aid, _e=exp: self.progress.__setitem__(_a, min(0.97, n / _e)))
         try:
-            out = await asyncio.wait_for(self.analyzer.analyze(tr, meta, seller_speaker=seller), STAGE_TIMEOUT["analyzing"])
+            out = await asyncio.wait_for(self.analyzer.analyze(tr, meta, seller_speaker=seller, prev=prev, prev_prompt_version=prev_pv, force=force), STAGE_TIMEOUT["analyzing"])
         except BaseException:
             u = getattr(self.analyzer, "last_usage", None) or {}
             if u.get("tokens_in") or u.get("tokens_out"):  # توکن‌های مصرف‌شده‌ی تحلیل ناموفق هم در بودجه حساب شوند
@@ -297,12 +300,13 @@ class Pipeline:
         self.db.update_analysis(aid, rubric_version=self.analyzer.rubric.version, model=self.analyzer.model)
         self.set_status(aid, "done", error_code=None, error_message=None)
 
-    async def reanalyze(self, aid: int, seller_speaker: str | None = None) -> None:
+    async def reanalyze(self, aid: int, seller_speaker: str | None = None, force: bool = False) -> None:
         t = self.db.get_transcript(aid)
         if not t:
             raise PipelineError("no_transcript", "ترنسکریپت موجود نیست؛ تحلیل از ابتدا لازم است.")
         try:
-            await self.analyze_transcript(aid, Transcript.from_json(t["segments"], t["provider"]), seller_speaker)
+            await self.analyze_transcript(aid, Transcript.from_json(t["segments"], t["provider"]), seller_speaker,
+                                          reuse_prev=True, force=force)
         except LLMError as e:
             self.set_status(aid, "failed", error_code=e.code, error_message=e.message)
         except Exception:  # noqa: BLE001

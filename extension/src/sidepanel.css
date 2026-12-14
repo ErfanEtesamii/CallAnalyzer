@@ -1151,3 +1151,4 @@ html{scroll-padding-bottom:96px}
 .hk{display:grid;gap:2px;justify-items:center;padding:8px 4px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid var(--hero-line)}
 .hk b{font-size:20px;line-height:1}.hk small{font-size:11px;opacity:.75}
 .hk.neg b{color:#ff8a80}.hk.tec b{color:#80cbc4}.hk.nam b{color:#ffd180}
+.ts-tip{margin-top:2px;padding:6px 8px;border-radius:8px;background:rgba(255,200,80,.12);font-size:11.5px}

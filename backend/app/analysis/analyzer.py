@@ -1,7 +1,10 @@
 """موتور تحلیل: Claude با tool use + اعتبارسنجی + امتیازدهی در کد."""
 from __future__ import annotations
 
+import copy
 import dataclasses
+import hashlib
+import json
 import logging
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -11,10 +14,10 @@ from pydantic import ValidationError
 from app.analysis import prompts
 from app.analysis.errors import LLMError
 from app.analysis.metrics import compute_metrics, format_transcript
-from app.analysis.talkshare import compute_talk_share
+from app.analysis.talkshare import compute_talk_share, derive_disc
 from app.analysis.redact import redact
 from app.analysis.rubric_loader import Rubric
-from app.analysis.schema import SCHEMA_VERSION, build_result_model, tool_schema
+from app.analysis.schema import SCHEMA_VERSION, addon_tool_schema, build_result_model, tool_schema
 from app.analysis.scoring import compute_overall, percentile_rank  # noqa: F401
 from app.analysis.verify import drop_unverified_compliance, verify_evidence
 from app.stt.base import Transcript
@@ -156,6 +159,13 @@ def resolve_roles(result: dict) -> tuple[str | None, str | None]:
     return p.get("seller_speaker"), p.get("customer_speaker")
 
 
+def _h(*parts: Any) -> str:
+    return hashlib.sha256("\x1f".join(p if isinstance(p, str) else json.dumps(p, ensure_ascii=False, sort_keys=True) for p in parts).encode()).hexdigest()[:20]
+
+
+LEGACY_CORE_SAME = {"1.1.0", "1.2.0"}  # نسخه‌های پرامپتی که هسته‌ی تحلیلشان با نسخه‌ی فعلی یکی است (فقط افزونه عوض شده)
+
+
 class Analyzer:
     def __init__(self, rubric: Rubric, llm: LLMClient, model: str, redact_pii: bool = True):
         self.rubric, self.llm, self.model, self.redact_pii = rubric, llm, model, redact_pii
@@ -163,9 +173,46 @@ class Analyzer:
         self.tool = tool_schema(rubric)
         self.system = prompts.build_system_blocks(rubric)
         self.last_usage: dict = {}
+        self.addon_tool = addon_tool_schema()
+        self.addon_system = prompts.build_addon_system(rubric)
+
+    # --- اثر انگشت ورودی‌ها: اگر عوض نشده باشند توکنی مصرف نمی‌شود ---
+    def core_fingerprint(self, text: str, seller: str | None, meta: dict, hint: str | None) -> str:
+        r = self.rubric
+        cfg = {k: v for k, v in r.config.items() if k not in {"disc", "lexicons"}}
+        lex = {k: v for k, v in (r.config.get("lexicons") or {}).items() if k != "negative_words"}
+        return _h(prompts._BASE, r.rubric_md, r.business_md, r.training_md, r.schema, cfg, lex, self.model,
+                  text, seller or "", meta.get("seller_name") or "", meta.get("direction") or "", hint or "")
+
+    def addon_fingerprint(self, text: str, seller: str | None) -> str:
+        return _h(prompts.addon_text(self.rubric), self.model, text, seller or "")
+
+    def _recompute_code(self, result: dict, metrics: dict) -> dict:
+        """بخش‌های محاسبه‌شده در کد (بدون LLM): تیپ DISC از محورها، سهم صحبت، متریک‌ها."""
+        cs = result.get("customer_status")
+        if isinstance(cs, dict) and isinstance(cs.get("disc"), dict):
+            cs["disc"] = derive_disc(cs["disc"])
+        result["computed_metrics"] = metrics or {}
+        result["talk_share"] = compute_talk_share(result, metrics, self.rubric.config)
+        return result
+
+    async def _addon_call(self, text: str, meta: dict, metrics: dict, usage: dict) -> dict:
+        user = "\n".join(["<computed_metrics>", json.dumps(metrics, ensure_ascii=False), "</computed_metrics>",
+                          "<transcript>", text.replace("</transcript>", ""), "</transcript>",
+                          "افزونه را فقط با ابزار submit_addon ارسال کن."])
+        raw, u = await self.llm.call_tool(system=self.addon_system, user=user, tool=self.addon_tool,
+                                          model=self.model, temperature=0.1)
+        for k in usage:
+            usage[k] += u.get(k, 0)
+        if not isinstance(raw, dict) or not isinstance(raw.get("disc"), dict):
+            raise LLMError("llm_bad_output", "خروجی افزونه معتبر نبود.")
+        tech = raw.get("techniques_used")
+        tech = [str(x).strip() for x in tech if str(x).strip()][:10] if isinstance(tech, list) else []
+        return {"disc": raw["disc"], "techniques_used": tech}
 
     async def analyze(self, transcript: Transcript, meta: dict, *, seller_speaker: str | None = None,
-                      call_type_hint: str | None = None) -> AnalysisOutput:
+                      call_type_hint: str | None = None, prev: dict | None = None, prev_prompt_version: str | None = None,
+                      force: bool = False) -> AnalysisOutput:
         lex = self.rubric.config.get("lexicons", {})
         segs = transcript.segments
         if not transcript.diarized:  # برچسب‌های حدسی گمراه‌کننده‌اند؛ مدل نقش‌ها را خودش از محتوا تشخیص می‌دهد
@@ -178,6 +225,26 @@ class Analyzer:
             text = redact(text)
         user = prompts.build_user_message(text, meta, metrics, call_type_hint, transcript.diarized)
         usage_total = {"tokens_in": 0, "tokens_out": 0, "cache_read": 0, "cache_write": 0}
+        fp_core = self.core_fingerprint(plain_for_verify, seller_speaker, meta, call_type_hint)
+        fp_addon = self.addon_fingerprint(plain_for_verify, seller_speaker)
+        reuse = self._try_reuse(prev, prev_prompt_version, fp_core, fp_addon, force)
+        if reuse is not None:
+            mode, base = reuse
+            self.last_usage = usage_total
+            result = copy.deepcopy(base)
+            if mode == "addon":
+                try:
+                    add = await self._addon_call(plain_for_verify if not self.redact_pii else text, meta, metrics, usage_total)
+                    result.setdefault("customer_status", {}).update({"disc": add["disc"]})
+                    result.setdefault("seller_performance", {})["techniques_used"] = add["techniques_used"]
+                except Exception as e:  # noqa: BLE001  خرابی افزونه نباید نتیجه‌ی سالم قبلی را خراب کند
+                    log.warning("addon update failed, falling back to full analysis: %s", e)
+                    result = None
+            if result is not None:
+                self._recompute_code(result, metrics)
+                result["fingerprints"] = {"core": fp_core, "addon": fp_addon}
+                result["analysis_mode"] = mode
+                return AnalysisOutput(result, usage_total, prompts.PROMPT_VERSION)
         raw: dict = {}
         err: str | None = None
         bad_fields = ""
@@ -204,7 +271,24 @@ class Analyzer:
                 metrics = compute_metrics(segs, seller_speaker, lex, nm.split()[0])
         except Exception:
             log.exception("name metric failed")
-        return AnalysisOutput(self.finalize(result, plain_for_verify, metrics), usage_total, prompts.PROMPT_VERSION)
+        final = self.finalize(result, plain_for_verify, metrics)
+        final["fingerprints"], final["analysis_mode"] = {"core": fp_core, "addon": fp_addon}, "full"
+        return AnalysisOutput(final, usage_total, prompts.PROMPT_VERSION)
+
+    @staticmethod
+    def _try_reuse(prev, prev_pv, fp_core, fp_addon, force):
+        """('cached'|'addon', نتیجه‌ی قبلی) یا None برای تحلیل کامل. هر شکی ← تحلیل کامل (ایمن)."""
+        if force or not isinstance(prev, dict) or not (prev.get("call_validity") or {}).get("is_analyzable"):
+            return None
+        if not prev.get("criteria") or (prev.get("overall") or {}).get("score") is None:
+            return None
+        fps = prev.get("fingerprints") or {}
+        core_same = fps.get("core") == fp_core if fps else (prev_pv in LEGACY_CORE_SAME)
+        if not core_same:
+            return None
+        if fps.get("addon") == fp_addon:
+            return "cached", prev
+        return "addon", prev
 
     def finalize(self, result: dict, transcript_text: str, metrics: dict | None = None) -> dict:
         r = self.rubric
@@ -231,6 +315,9 @@ class Analyzer:
                                   "rank_label": s.rank_label,
                                   "penalties_applied": s.penalties_applied, "reliable": s.reliable,
                                   "applicable_weight": s.applicable_weight, "confidence": conf})
+        cs = result.get("customer_status")
+        if isinstance(cs, dict) and isinstance(cs.get("disc"), dict):
+            cs["disc"] = derive_disc(cs["disc"])
         result["talk_share"] = compute_talk_share(result, metrics, r.config)
         warns = result.setdefault("warnings", [])
         if not s.reliable:

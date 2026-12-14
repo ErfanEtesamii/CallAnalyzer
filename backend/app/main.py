@@ -55,6 +55,7 @@ class BatchIn(BaseModel):
 
 class ReIn(BaseModel):
     seller_speaker: str | None = None
+    force: bool = False
 
 
 class OverrideIn(BaseModel):
@@ -481,7 +482,7 @@ def create_app(settings: Settings | None = None, llm=None, stt_factory=None) -> 
     async def reanalyze(aid: int, b: ReIn | None = None, user: str = Depends(auth)):
         _owned(aid); db.audit(user, "reanalyze", aid)
         pipe.set_status(aid, "analyzing", error_code=None, error_message=None)  # همین‌جا، تا پنل بلافاصله «در حال تحلیل» ببیند نه نتیجه‌ی قدیمی
-        asyncio.create_task(pipe.reanalyze(aid, b.seller_speaker if b else None))
+        asyncio.create_task(pipe.reanalyze(aid, b.seller_speaker if b else None, bool(b and b.force)))
         return {"id": aid, "status": "analyzing"}
 
     @app.post("/api/v1/analyses/{aid}/reprocess", status_code=202)

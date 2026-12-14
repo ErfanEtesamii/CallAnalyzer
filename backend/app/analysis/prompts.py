@@ -6,8 +6,18 @@ from pathlib import Path
 
 from app.analysis.rubric_loader import Rubric
 
-PROMPT_VERSION = "1.2.0"
+PROMPT_VERSION = "1.3.0"
 _BASE = (Path(__file__).parent / "_system_prompt.txt").read_text(encoding="utf-8")
+_ADDON = (Path(__file__).parent / "_addon_prompt.txt").read_text(encoding="utf-8")
+
+
+def addon_text(rubric: Rubric) -> str:
+    return f"{_ADDON}\n<disc_guide>\n{rubric.disc_md}\n</disc_guide>"
+
+
+def build_addon_system(rubric: Rubric) -> list[dict]:
+    """فقط افزونه (DISC و تکنیک‌ها): ورودی کوچک برای به‌روزرسانی تحلیل‌های قبلی بدون اجرای دوباره‌ی کل روبریک."""
+    return [{"type": "text", "text": "تو تحلیلگر مکالمات فروش فارسی هستی. فقط افزونه‌ی زیر را از روی متن مکالمه تحلیل کن.\n\n" + addon_text(rubric), "cache_control": {"type": "ephemeral"}}]
 
 
 def build_system_blocks(rubric: Rubric) -> list[dict]:
@@ -21,6 +31,7 @@ def build_system_blocks(rubric: Rubric) -> list[dict]:
     text = (f"{_BASE}\n\n<rubric>\n{rubric.rubric_md}\n</rubric>\n\n"
             f"<business_context>\n{rubric.business_md}\n</business_context>\n\n"
             f"{training}"
+            f"{addon_text(rubric)}\n\n"
             f"<allowed_ids>\n{json.dumps(enums, ensure_ascii=False)}\n</allowed_ids>")
     return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
 

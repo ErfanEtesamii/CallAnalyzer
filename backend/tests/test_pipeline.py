@@ -35,8 +35,11 @@ def test_full_pipeline(tmp_path):
     assert db.get_transcript(aid)["segments"]
     assert not wav.exists()  # صوت پس از STT حذف می‌شود
     # reanalyze بدون STT
-    p.analyzer.llm = FakeLLM([_good()])
+    llm2 = p.analyzer.llm = FakeLLM([_good()])
     asyncio.run(p.reanalyze(aid))
+    assert llm2.calls == 0  # ورودی عوض نشده ← بدون هیچ فراخوانی مدل (بدون مصرف توکن)
+    asyncio.run(p.reanalyze(aid, force=True))
+    assert llm2.calls == 1
     assert db.get(aid)["status"] == "done"
 
 

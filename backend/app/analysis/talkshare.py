@@ -2,6 +2,38 @@
 from __future__ import annotations
 
 VALID = {"D", "I", "S", "C"}
+_QUAD = {(True, False): "D", (True, True): "I", (False, True): "S", (False, False): "C"}
+
+
+def _num(v):
+    try:
+        return max(0.0, min(10.0, float(v)))
+    except (TypeError, ValueError):
+        return None
+
+
+def derive_disc(disc: dict | None) -> dict:
+    """تیپ را در کد از دو محور pace/priority می‌سازد تا تصمیم قابل‌توضیح و ثابت باشد؛ اطمینان را با فاصله از مرز کم می‌کند."""
+    d = dict(disc or {})
+    pace, pri = _num(d.get("pace")), _num(d.get("priority"))
+    conf = _num(d.get("confidence"))
+    conf = (conf / 10 if conf is not None and conf > 1 else (conf if conf is not None else 0.0))
+    if pace is None or pri is None:
+        t = str(d.get("type") or "").upper()
+        d["type"] = t if t in VALID else None
+        d["confidence"] = round(min(conf, 0.5), 2) if d["type"] else 0.0  # بدون محور، اطمینان محدود
+        return d
+    d["pace"], d["priority"] = pace, pri
+    d["type"] = _QUAD[(pace >= 5, pri >= 5)]
+    margin = min(abs(pace - 5), abs(pri - 5))
+    d["confidence"] = round(max(0.0, min(1.0, conf)) * (0.5 + 0.5 * min(1.0, margin / 3)), 2)
+    # تیپ دوم: محوری که به مرز نزدیک‌تر است
+    if abs(pace - 5) <= abs(pri - 5):
+        sec = _QUAD[(pace < 5, pri >= 5)]
+    else:
+        sec = _QUAD[(pace >= 5, pri < 5)]
+    d["secondary"] = sec if margin < 2 else None
+    return d
 
 
 def compute_talk_share(result: dict, metrics: dict | None, config: dict) -> dict:
@@ -31,8 +63,16 @@ def compute_talk_share(result: dict, metrics: dict | None, config: dict) -> dict
         return out
     info = types[t]
     lo, hi = info["range"]; target = float(info["target"])
+    gap = lo - customer if customer < lo else (customer - hi if customer > hi else 0.0)
+    mismatch = gap > float(cfg.get("mismatch_margin_pct", 15))
+    if mismatch:  # سهم صحبت با تیپ همخوان نیست؛ احتمالاً تیپ اشتباه است
+        conf = conf * float(cfg.get("mismatch_conf_factor", 0.6))
+        if conf < float(cfg.get("min_confidence_for_verdict", 0.35)):
+            out.update({"disc_type": t, "verdict": "unknown", "mismatch": True,
+                        "note": "سهم صحبت مشتری با تیپ تشخیص‌داده‌شده همخوان نیست؛ تشخیص تیپ کم‌اعتبار است."})
+            return out
     ratio = customer / target if target else 1.0
     verdict = "below" if customer < lo else ("above" if customer > hi else "within")
     out.update({"disc_type": t, "disc_name": info["name"], "target_pct": target, "range": [lo, hi],
-                "ratio": round(ratio, 2), "verdict": verdict, "disc_confidence": round(conf, 2)})
+                "ratio": round(ratio, 2), "verdict": verdict, "mismatch": mismatch, "disc_confidence": round(conf, 2)})
     return out

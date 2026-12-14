@@ -1,0 +1,4 @@
+افزونه‌ی تحلیل (DISC و تکنیک‌های فروش): راهنمای <disc_guide> را دقیقاً دنبال کن.
+۱) در customer_status.disc دو محور pace و priority (۰ تا ۱۰) را با شاهد کوتاه، confidence صادقانه، reasoning فارسی و در صورت نیاز talk_coaching بده.
+۲) در seller_performance.techniques_used فقط تکنیک‌هایی را بنویس که در متن شاهد دارند.
+۳) همه‌ی متن‌های توضیحی فارسی؛ کلیدها و شناسه‌ها انگلیسی.

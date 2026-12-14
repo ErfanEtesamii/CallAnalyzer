@@ -185,7 +185,9 @@ function talkShare(r) {
     const d = el('div', 'ts-d'); d.append(el('span', 'ts-badge', `${t.disc_type} · ${t.disc_name}`), document.createTextNode(` انتظار حدود ${fa.format(t.target_pct)}٪ (${fa.format(t.range[0])}–${fa.format(t.range[1])})`));
     tx.append(d, el('div', 'ts-m', msg));
   } else tx.append(el('div', 'ts-m', t.note || 'تیپ شخصیتی مشخص نشد.'));
-  const ev = ((r.customer_status || {}).disc || {}).reasoning; if (ev && known) tx.append(el('div', 'ts-r', ev));
+  const dd = (r.customer_status || {}).disc || {};
+  if (dd.reasoning && known) tx.append(el('div', 'ts-r', dd.reasoning));
+  if (known && t.verdict === 'below' && dd.talk_coaching) tx.append(el('div', 'ts-tip', '💡 ' + dd.talk_coaching));
   wrap.append(ring, tx);
   return wrap;
 }
@@ -226,7 +228,7 @@ function hero(a, r, jump) {
   s.append(meta);
   if (a.transcript && a.transcript.segments.length) s.append(callStrip(a, r, jump));
   { const ts = talkShare(r); if (ts) s.append(ts); const hk = heroKpis(r); if (hk) s.append(hk); }
-  s.append(el('p', 'conf', 'اطمینان تحلیل: ' + fa.format(Math.round((o.confidence || 0) * 100)) + '٪' + (a.transcript && a.transcript.provider ? ' · موتور متن: ' + a.transcript.provider : '') + (a.cost_usd ? ' · هزینه ≈ ' + fa1.format(a.cost_usd * 100) + ' سنت' : '')));
+  s.append(el('p', 'conf', 'اطمینان تحلیل: ' + fa.format(Math.round((o.confidence || 0) * 100)) + '٪' + (a.transcript && a.transcript.provider ? ' · موتور متن: ' + a.transcript.provider : '') + (a.cost_usd ? ' · هزینه ≈ ' + fa1.format(a.cost_usd * 100) + ' سنت' : '') + (r.analysis_mode === 'cached' ? ' · بدون تغییر؛ بدون مصرف توکن' : r.analysis_mode === 'addon' ? ' · فقط افزونه به‌روز شد' : '')));
   return s;
 }
 

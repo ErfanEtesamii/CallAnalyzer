@@ -14,6 +14,7 @@ class Rubric:
     rubric_md: str
     business_md: str
     training_md: str = ""
+    disc_md: str = ""
 
     @property
     def criteria(self) -> list[dict]:
@@ -41,4 +42,5 @@ def load_rubric(rubric_dir: str | Path) -> Rubric:
     return Rubric(cfg["rubric_version"], schema, cfg,
                   (d / "rubric.md").read_text(encoding="utf-8"),
                   (d / "business_context.md").read_text(encoding="utf-8"),
-                  tf.read_text(encoding="utf-8") if tf.exists() else "")
+                  tf.read_text(encoding="utf-8") if tf.exists() else "",
+                  (d / "disc_addon.md").read_text(encoding="utf-8") if (d / "disc_addon.md").exists() else "")
