@@ -163,6 +163,33 @@ function callStrip(a, r, jump) {
   return wrap;
 }
 
+function talkShare(r) {
+  const t = r.talk_share; if (!t || !t.available) return null;
+  const wrap = el('div', 'ts-wrap');
+  const pct = Math.max(0, Math.min(100, t.customer_pct));
+  const known = t.verdict && t.verdict !== 'unknown';
+  const hue = known ? Math.max(0, Math.min(120, 60 + ((t.ratio || 1) - 1) * 120)) : 210;
+  const ring = el('div', 'ts-ring', null, { role: 'img', 'aria-label': `سهم صحبت مشتری ${fa.format(Math.round(pct))} درصد` });
+  ring.style.setProperty('--col', `hsl(${hue} 70% 46%)`);
+  const inner = el('div', 'ts-in'); inner.append(el('b', null, fa.format(Math.round(pct)) + '٪'), el('small', null, 'مشتری'));
+  ring.append(inner);
+  if (known) { const tk = el('i', 'ts-tick'); tk.style.setProperty('--a', (t.target_pct * 3.6) + 'deg'); ring.append(tk); }
+  ring.style.setProperty('--p', '0');
+  requestAnimationFrame(() => ring.style.setProperty('--p', String(pct)));
+  const tx = el('div', 'ts-tx');
+  tx.append(el('div', 'ts-h', 'سهم صحبت مشتری'));
+  tx.append(el('div', 'ts-s', `مشتری ${fa.format(Math.round(pct))}٪ · کارشناس ${fa.format(Math.round(t.seller_pct))}٪`));
+  if (known) {
+    const msg = t.verdict === 'above' ? 'بیشتر از انتظار تیپش حرف زده؛ کشف نیاز خوب بوده'
+      : t.verdict === 'below' ? 'کمتر از انتظار تیپش حرف زده؛ با سؤال‌های بازتر می‌شد بیشتر به حرف بیاید' : 'در محدوده‌ی طبیعی تیپش';
+    const d = el('div', 'ts-d'); d.append(el('span', 'ts-badge', `${t.disc_type} · ${t.disc_name}`), document.createTextNode(` انتظار حدود ${fa.format(t.target_pct)}٪ (${fa.format(t.range[0])}–${fa.format(t.range[1])})`));
+    tx.append(d, el('div', 'ts-m', msg));
+  } else tx.append(el('div', 'ts-m', t.note || 'تیپ شخصیتی مشخص نشد.'));
+  const ev = ((r.customer_status || {}).disc || {}).reasoning; if (ev && known) tx.append(el('div', 'ts-r', ev));
+  wrap.append(ring, tx);
+  return wrap;
+}
+
 function hero(a, r, jump) {
   const o = r.overall || {}; const s = el('section', 'hero');
   const nm = sellerName(a), ini = (nm.replace(/^داخلی\s*/, '').trim()[0] || '؟');
@@ -184,6 +211,7 @@ function hero(a, r, jump) {
   [['calendar', dateFa(a.call_datetime)], ['phone', a.dst_masked, 'ltr'], ['clock', a.real_duration ? mmss(a.real_duration) : '']].forEach(([i, t, c]) => { if (t) meta.append(withIcon(i, t, c)); });
   s.append(meta);
   if (a.transcript && a.transcript.segments.length) s.append(callStrip(a, r, jump));
+  { const ts = talkShare(r); if (ts) s.append(ts); }
   s.append(el('p', 'conf', 'اطمینان تحلیل: ' + fa.format(Math.round((o.confidence || 0) * 100)) + '٪' + (a.transcript && a.transcript.provider ? ' · موتور متن: ' + a.transcript.provider : '') + (a.cost_usd ? ' · هزینه ≈ ' + fa1.format(a.cost_usd * 100) + ' سنت' : '')));
   return s;
 }

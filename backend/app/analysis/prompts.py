@@ -6,7 +6,7 @@ from pathlib import Path
 
 from app.analysis.rubric_loader import Rubric
 
-PROMPT_VERSION = "1.1.0"
+PROMPT_VERSION = "1.2.0"
 _BASE = (Path(__file__).parent / "_system_prompt.txt").read_text(encoding="utf-8")
 
 

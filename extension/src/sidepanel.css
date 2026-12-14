@@ -1133,3 +1133,16 @@ html{scroll-padding-bottom:96px}
 .ex[aria-pressed=true] .ex-t small{color:rgba(255,255,255,.75)}
 .ex-n{flex:none;min-width:26px!important;height:26px!important;font-size:12px!important}
 @media (max-width:380px){.cp-exts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* سهم صحبت مشتری و DISC */
+.ts-wrap{display:flex;gap:14px;align-items:center;margin-top:var(--s-3);padding-top:var(--s-3);border-top:1px solid var(--hero-line)}
+.ts-ring{--p:0;--col:#888;position:relative;flex:none;width:76px;height:76px;border-radius:50%;background:conic-gradient(var(--col) calc(var(--p)*1%),rgba(128,128,128,.22) 0);transition:--p .9s ease,background .9s ease}
+@property --p{syntax:'<number>';inherits:true;initial-value:0}
+.ts-in{position:absolute;inset:8px;border-radius:50%;background:var(--hero-bg,#fff);display:grid;place-content:center;text-align:center;line-height:1.1}
+.ts-in b{font-size:17px}.ts-in small{font-size:10px;opacity:.7}
+.ts-tick{position:absolute;inset:0;transform:rotate(var(--a));pointer-events:none}
+.ts-tick::before{content:"";position:absolute;top:-2px;left:50%;width:2px;height:12px;margin-left:-1px;background:currentColor;opacity:.75;border-radius:1px}
+.ts-tx{display:grid;gap:3px;min-width:0;font-size:12px}
+.ts-h{font-weight:700;font-size:13px}.ts-s,.ts-d{opacity:.85}.ts-m{font-weight:600}.ts-r{opacity:.65;font-size:11px}
+.ts-badge{display:inline-block;padding:1px 8px;border-radius:99px;background:rgba(128,128,128,.2);font-weight:700;direction:ltr;margin-inline-end:4px}
+@media (prefers-reduced-motion:reduce){.ts-ring{transition:none}}

@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from app.analysis import prompts
 from app.analysis.errors import LLMError
 from app.analysis.metrics import compute_metrics, format_transcript
+from app.analysis.talkshare import compute_talk_share
 from app.analysis.redact import redact
 from app.analysis.rubric_loader import Rubric
 from app.analysis.schema import SCHEMA_VERSION, build_result_model, tool_schema
@@ -224,6 +225,7 @@ class Analyzer:
                                   "rank_label": s.rank_label,
                                   "penalties_applied": s.penalties_applied, "reliable": s.reliable,
                                   "applicable_weight": s.applicable_weight, "confidence": conf})
+        result["talk_share"] = compute_talk_share(result, metrics, r.config)
         warns = result.setdefault("warnings", [])
         if not s.reliable:
             warns.append("امتیاز کل کم‌اعتبار است (وزن معیارهای قابل‌اعمال کم است).")

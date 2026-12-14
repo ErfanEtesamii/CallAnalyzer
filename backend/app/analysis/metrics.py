@@ -50,6 +50,7 @@ def compute_metrics(segments: list[Segment], seller: str | None, lex: dict, cust
         "available": True,
         "talk_ratio_seller_vs_customer": round(st / ct, 2) if ct > 0 else None,
         "seller_talk_seconds": round(st, 1), "customer_talk_seconds": round(ct, 1),
+        "seller_words": _words(seller_text), "customer_words": _words(" ".join(s.text for s in cus)),
         "interruption_count_seller_over_customer": interrupts,
         "longest_seller_monologue_seconds": round(longest, 1),
         "avg_response_latency_after_customer_question": round(sum(lat) / len(lat), 2) if lat else None,

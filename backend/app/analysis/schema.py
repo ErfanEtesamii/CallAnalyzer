@@ -61,6 +61,7 @@ def build_result_model(r: Rubric) -> type[BaseModel]:
         objections: list[dict] = []
         decision_maker: str = "unknown"
         sentiment_trajectory: str = "stable"
+        disc: dict = {}
 
         @field_validator("stage")
         @classmethod
@@ -127,7 +128,12 @@ def tool_schema(r: Rubric) -> dict[str, Any]:
                 "stage": {"type": "string", "enum": r.ids("customer_stage_ids")},
                 "interest_level": {"type": "number", "minimum": 0, "maximum": 10},
                 "buying_signals": {"type": "array", "items": obj}, "objections": {"type": "array", "items": obj},
-                "decision_maker": {"type": "string"}, "sentiment_trajectory": {"type": "string"}}},
+                "decision_maker": {"type": "string"}, "sentiment_trajectory": {"type": "string"},
+                "disc": {"type": "object", "properties": {
+                    "type": {"type": ["string", "null"], "enum": ["D", "I", "S", "C", None]},
+                    "secondary": {"type": ["string", "null"], "enum": ["D", "I", "S", "C", None]},
+                    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                    "reasoning": {"type": "string"}, "evidence": {"type": "array", "items": obj}}}}},
             "lead_info": obj, "seller_performance": obj, "next_best_action": obj, "coaching": obj,
             "warnings": {"type": "array", "items": {"type": "string"}}}},
     }
