@@ -192,18 +192,35 @@ function talkShare(r) {
   return wrap;
 }
 
-function heroKpis(r) {
+function heroKpis(r, jump) {
   const m = r.computed_metrics || {}, sp = r.seller_performance || {};
   const tech = Array.isArray(sp.techniques_used) ? sp.techniques_used : null;
+  const negs = Array.isArray(m.negative_words_found) ? m.negative_words_found : null;
+  const nameT = Array.isArray(m.name_usage_times) ? m.name_usage_times : null;
+  const chip = (t, label) => { const b = el('button', 'hk-chip', label); if (t != null && jump) { b.onclick = () => jump(t); b.title = 'پخش از ' + mmss(t); } return b; };
   const defs = [
-    ['کلمات منفی', m.negative_word_count, 'neg', 'کلمات منفی که کارشناس به کار برده'],
-    ['تکنیک فروش', tech ? tech.length : null, 'tec', tech ? tech.join('، ') : ''],
-    ['نام مشتری', m.name_usage_count, 'nam', 'دفعاتی که کارشناس نام مشتری را گفته'],
-  ].filter((d) => d[1] != null);
+    { k: 'neg', l: 'کلمات منفی', v: m.negative_word_count, title: 'کلمات منفی که کارشناس به کار برده',
+      body: () => negs && negs.length ? negs.map((e) => { const d = el('div', 'hk-row'); d.append(el('b', null, '«' + e.word + '»'), el('span', null, '× ' + fa.format(e.count))); const w = el('span', 'hk-tms'); (e.times || []).slice(0, 6).forEach((t) => w.append(chip(t, mmss(t)))); d.append(w); return d; }) : [el('p', 'hk-n', 'کلمه‌ی منفی ثبت نشده (یا جزئیات این تماس ذخیره نشده؛ «تحلیل مجدد» بزن).')] },
+    { k: 'tec', l: 'تکنیک فروش', v: tech ? tech.length : null, title: tech ? tech.join('، ') : '',
+      body: () => tech && tech.length ? tech.map((t) => { const d = el('div', 'hk-row'); d.append(el('span', null, '• ' + t)); return d; }) : [el('p', 'hk-n', 'تکنیکی ثبت نشده.')] },
+    { k: 'nam', l: 'نام مشتری', v: m.name_usage_count, title: 'دفعاتی که کارشناس نام مشتری را گفته',
+      body: () => { const rows = []; if (m.customer_name_used) rows.push(el('p', 'hk-n', 'نام شناسایی‌شده: «' + m.customer_name_used + '»')); if (nameT && nameT.length) { const d = el('div', 'hk-row'); d.append(el('span', null, 'زمان‌ها:')); const w = el('span', 'hk-tms'); nameT.slice(0, 12).forEach((t) => w.append(chip(t, mmss(t)))); d.append(w); rows.push(d); } else rows.push(el('p', 'hk-n', 'زمانی ثبت نشده.')); return rows; } },
+  ].filter((d) => d.v != null);
   if (!defs.length) return null;
-  const g = el('div', 'hk-grid');
-  defs.forEach(([l, v, c, tip]) => { const b = el('div', 'hk ' + c, null, tip ? { title: tip } : {}); b.append(el('b', null, fa.format(v)), el('small', null, l)); g.append(b); });
-  return g;
+  const wrap = el('div', 'hk-wrap'), g = el('div', 'hk-grid'), box = el('div', 'hk-box'); box.hidden = true;
+  let cur = null;
+  defs.forEach((d) => {
+    const b = el('button', 'hk ' + d.k, null, { title: d.title || '', 'aria-expanded': 'false' });
+    b.append(el('b', null, fa.format(d.v)), el('small', null, d.l));
+    b.onclick = () => {
+      if (cur === d.k) { cur = null; box.hidden = true; g.querySelectorAll('.hk').forEach((x) => { x.setAttribute('aria-expanded', 'false'); x.classList.remove('on'); }); return; }
+      cur = d.k; box.replaceChildren(el('div', 'hk-h', d.l), ...d.body()); box.hidden = false;
+      g.querySelectorAll('.hk').forEach((x) => { const on = x === b; x.setAttribute('aria-expanded', on); x.classList.toggle('on', on); });
+    };
+    g.append(b);
+  });
+  wrap.append(g, box);
+  return wrap;
 }
 
 function hero(a, r, jump) {
@@ -227,7 +244,7 @@ function hero(a, r, jump) {
   [['calendar', dateFa(a.call_datetime)], ['phone', a.dst_masked, 'ltr'], ['clock', a.real_duration ? mmss(a.real_duration) : '']].forEach(([i, t, c]) => { if (t) meta.append(withIcon(i, t, c)); });
   s.append(meta);
   if (a.transcript && a.transcript.segments.length) s.append(callStrip(a, r, jump));
-  { const ts = talkShare(r); if (ts) s.append(ts); const hk = heroKpis(r); if (hk) s.append(hk); }
+  { const ts = talkShare(r); if (ts) s.append(ts); const hk = heroKpis(r, jump); if (hk) s.append(hk); }
   s.append(el('p', 'conf', 'اطمینان تحلیل: ' + fa.format(Math.round((o.confidence || 0) * 100)) + '٪' + (a.transcript && a.transcript.provider ? ' · موتور متن: ' + a.transcript.provider : '') + (a.cost_usd ? ' · هزینه ≈ ' + fa1.format(a.cost_usd * 100) + ' سنت' : '') + (r.analysis_mode === 'cached' ? ' · بدون تغییر؛ بدون مصرف توکن' : r.analysis_mode === 'addon' ? ' · فقط افزونه به‌روز شد' : '')));
   return s;
 }
