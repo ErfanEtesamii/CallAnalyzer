@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from app.analysis import prompts
 from app.analysis.errors import LLMError
 from app.analysis.metrics import compute_metrics, format_transcript
-from app.analysis.talkshare import compute_talk_share, derive_disc
+from app.analysis.talkshare import compute_talk_share, derive_disc, score_adaptation
 from app.analysis.redact import redact
 from app.analysis.rubric_loader import Rubric
 from app.analysis.schema import SCHEMA_VERSION, addon_tool_schema, build_result_model, tool_schema
@@ -180,7 +180,7 @@ class Analyzer:
     def core_fingerprint(self, text: str, seller: str | None, meta: dict, hint: str | None) -> str:
         r = self.rubric
         cfg = {k: v for k, v in r.config.items() if k not in {"disc", "lexicons"}}
-        lex = {k: v for k, v in (r.config.get("lexicons") or {}).items() if k != "negative_lexicon"}
+        lex = {k: v for k, v in (r.config.get("lexicons") or {}).items() if k not in {"negative_lexicon", "customer_cues"}}
         return _h(prompts._BASE, r.rubric_md, r.business_md, r.training_md, r.schema, cfg, lex, self.model,
                   text, seller or "", meta.get("seller_name") or "", meta.get("direction") or "", hint or "")
 
@@ -198,12 +198,15 @@ class Analyzer:
         cs = result.get("customer_status")
         if isinstance(cs, dict) and isinstance(cs.get("disc"), dict):
             cs["disc"] = derive_disc(cs["disc"])
+            cs["disc"]["adaptation_scored"] = score_adaptation(cs["disc"], self.rubric.config)
         result["computed_metrics"] = metrics or {}
         result["talk_share"] = compute_talk_share(result, metrics, self.rubric.config)
         return result
 
     async def _addon_call(self, text: str, meta: dict, metrics: dict, usage: dict) -> dict:
-        user = "\n".join(["<computed_metrics>", json.dumps(metrics, ensure_ascii=False), "</computed_metrics>",
+        hint = {"customer_cues": (metrics or {}).get("customer_cues"),
+                "customer_talk_share_pct_for_talk_coaching_only": (compute_talk_share({}, metrics, self.rubric.config) or {}).get("customer_pct")}
+        user = "\n".join(["<customer_cues note=\"شمارش نشانه‌های گفتار مشتری؛ راهنما، نه حکم. سهم صحبت را برای تعیین تیپ به‌کار نبر\">", json.dumps(hint, ensure_ascii=False), "</customer_cues>",
                           "<transcript>", text.replace("</transcript>", ""), "</transcript>",
                           "افزونه را فقط با ابزار submit_addon ارسال کن."])
         raw, u = await self.llm.call_tool(system=self.addon_system, user=user, tool=self.addon_tool,
@@ -328,6 +331,7 @@ class Analyzer:
         cs = result.get("customer_status")
         if isinstance(cs, dict) and isinstance(cs.get("disc"), dict):
             cs["disc"] = derive_disc(cs["disc"])
+            cs["disc"]["adaptation_scored"] = score_adaptation(cs["disc"], r.config)
         result["talk_share"] = compute_talk_share(result, metrics, r.config)
         warns = result.setdefault("warnings", [])
         if not s.reliable:

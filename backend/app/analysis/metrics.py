@@ -18,7 +18,7 @@ def _count(patterns: list[str], text: str) -> int:
 
 def _norm(t: str) -> str:
     """نیم‌فاصله و فاصله‌ی اضافه یکسان می‌شود تا «می‌دونم» و «میدونم» یکی حساب شوند."""
-    return re.sub(r"\s+", " ", t.replace("\u200c", "").replace("ي", "ی").replace("ك", "ک")).strip()
+    return re.sub(r"\s+", " ", re.sub(r"[\u064b-\u065f\u0670]", "", t).replace("\u200c", "").replace("ي", "ی").replace("ك", "ک")).strip()
 
 
 def _lexicon_hits(lexicon: dict, text: str) -> list[tuple[str, str]]:
@@ -83,6 +83,13 @@ def compute_metrics(segments: list[Segment], seller: str | None, lex: dict, cust
     seller_text = " ".join(s.text for s in sel)
     wpm = _words(seller_text) / (st / 60) if st > 1 else None
     price = next((s.start for s in segs if s.speaker == seller and re.search(r"قیمت|تومان|هزینه|ریال", s.text)), None)
+    cus_text = " ".join(sg.text for sg in cus)
+    cues = {}
+    for cat, ws in (lex.get("customer_cues") or {}).items():
+        if isinstance(ws, list):
+            cues[cat] = len(_lexicon_hits({cat: {"words": ws}}, cus_text))
+    cues["digits"] = len(re.findall(r"[0-9۰-۹]+", cus_text))
+    cues["customer_words"] = _words(cus_text)
     ntoks = name_tokens(customer_name)
     name_times, name_cnt = [], None
     if ntoks:
@@ -110,6 +117,7 @@ def compute_metrics(segments: list[Segment], seller: str | None, lex: dict, cust
         "longest_seller_monologue_seconds": round(longest, 1),
         "avg_response_latency_after_customer_question": round(sum(lat) / len(lat), 2) if lat else None,
         "speech_rate_wpm_seller": round(wpm) if wpm else None,
+        "customer_cues": cues,
         "negative_word_count": neg_total,
         "negative_words_found": sorted(neg_found.values(), key=lambda e: (-e["count"], e["word"])),
         "name_usage_times": name_times, "customer_name_used": " ".join(ntoks) or None,

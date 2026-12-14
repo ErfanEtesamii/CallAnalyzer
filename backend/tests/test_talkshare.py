@@ -29,3 +29,26 @@ def test_within_unknown_short():
     assert mm["mismatch"] and mm["low_confidence"] and mm["disc_type"] == "D" and mm["pos"] == 1.0
     assert compute_talk_share(res("I"), m(10, 10), CFG)["available"] is False
     assert compute_talk_share(res("I"), {"available": False}, CFG)["available"] is False
+
+
+def test_adaptation_scoring_validates_items():
+    from app.analysis.talkshare import derive_disc, score_adaptation
+    cfg = {"disc": {"types": {"I": {"dos": ["انرژی", "تعریف به‌جا"], "donts": ["لحن خشک"], "flow": "x"}}}}
+    d = derive_disc({"pace": 8, "priority": 8, "confidence": .8, "type": "I", "adaptation": {
+        "dos": [{"item": "انرژی", "done": True, "evidence": "a"}, {"item": "ساختگی", "done": True}],
+        "donts": [{"item": "لحن خشک", "violated": True, "evidence": "b"}]}})
+    sc = score_adaptation(d, cfg)
+    assert sc["total"] == 2 and sc["ok"] == 1  # مورد ساختگی حذف شد
+    d2 = derive_disc({"pace": 8, "priority": 2, "confidence": .8, "type": "I", "adaptation": d["adaptation"]})
+    assert score_adaptation(d2, cfg) is None  # تیپ مدل با تیپ نهایی نخواند ← بخش حذف
+
+
+def test_customer_cues_on_sample():
+    import json
+    from pathlib import Path
+    from app.analysis.metrics import compute_metrics
+    from app.stt.base import Segment
+    lex = json.loads((Path(__file__).resolve().parents[2] / "rubric/rubric.config.json").read_text(encoding="utf-8"))["lexicons"]
+    segs = [Segment(0, 5, "سلام", "S1"), Segment(5, 20, "زنده باشید، ان‌شاءالله سلامت باشید، یادم نیست ۵ تا بود", "S2")]
+    c = compute_metrics(segs, "S1", lex)["customer_cues"]
+    assert c["pleasantry"] >= 3 and c["unsure"] >= 1 and c["digits"] == 1

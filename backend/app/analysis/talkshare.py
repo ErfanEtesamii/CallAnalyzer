@@ -24,6 +24,9 @@ def derive_disc(disc: dict | None) -> dict:
         d["confidence"] = round(min(conf, 0.5), 2) if d["type"] else 0.0  # بدون محور، اطمینان محدود
         return d
     d["pace"], d["priority"] = pace, pri
+    mt = str(d.get("type") or "").upper()
+    if mt in VALID and "model_type" not in d:
+        d["model_type"] = mt
     d["type"] = _QUAD[(pace >= 5, pri >= 5)]
     margin = min(abs(pace - 5), abs(pri - 5))
     d["confidence"] = round(max(0.0, min(1.0, conf)) * (0.5 + 0.5 * min(1.0, margin / 3)), 2)
@@ -77,3 +80,25 @@ def compute_talk_share(result: dict, metrics: dict | None, config: dict) -> dict
         out["note"] = ("سهم صحبت مشتری با تیپ تشخیص‌داده‌شده همخوان نیست؛ تشخیص تیپ کم‌اعتبار است." if mismatch
                        else "اطمینان تشخیص تیپ پایین است (مکالمه کوتاه یا نشانه‌ها کم).")
     return out
+
+
+def score_adaptation(disc: dict | None, cfg: dict) -> dict | None:
+    """تطبیق فروشنده با «انجام‌دادنی/ندادنی‌های» تیپ (پوستر مجموعه). بندهای نامعتبر حذف می‌شوند؛ اگر تیپ مدل با تیپ نهایی نخواند، حذف کل بخش."""
+    d = disc or {}
+    t = str(d.get("type") or "").upper()
+    info = ((cfg or {}).get("disc") or {}).get("types", {}).get(t)
+    ad = d.get("adaptation")
+    if not info or not isinstance(ad, dict):
+        return None
+    if d.get("model_type") and d["model_type"] != t:
+        return None
+    dos_ok, donts_ok = set(info.get("dos", [])), set(info.get("donts", []))
+    dos = [{"item": x["item"], "ok": bool(x.get("done")), "evidence": str(x.get("evidence") or "")[:200]}
+           for x in (ad.get("dos") or []) if isinstance(x, dict) and x.get("item") in dos_ok]
+    donts = [{"item": x["item"], "ok": not bool(x.get("violated")), "evidence": str(x.get("evidence") or "")[:200]}
+             for x in (ad.get("donts") or []) if isinstance(x, dict) and x.get("item") in donts_ok]
+    total = len(dos) + len(donts)
+    if not total:
+        return None
+    ok = sum(1 for x in dos + donts if x["ok"])
+    return {"type": t, "flow": info.get("flow"), "ok": ok, "total": total, "dos": dos, "donts": donts}

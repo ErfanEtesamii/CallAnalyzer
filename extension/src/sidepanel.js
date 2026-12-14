@@ -209,6 +209,7 @@ function heroKpis(r, jump) {
   const tech = Array.isArray(sp.techniques_used) ? sp.techniques_used : null;
   const negs = Array.isArray(m.negative_words_found) ? m.negative_words_found : null;
   const nameT = Array.isArray(m.name_usage_times) ? m.name_usage_times : null;
+  const ad = ((r.customer_status || {}).disc || {}).adaptation_scored || null;
   const chip = (t, label) => { const b = el('button', 'hk-chip', label); if (t != null && jump) { b.onclick = () => jump(t); b.title = 'پخش از ' + mmss(t); } return b; };
   const defs = [
     { k: 'neg', l: 'کلمات منفی', v: m.negative_word_count, title: 'کلمات منفی که کارشناس به کار برده',
@@ -217,13 +218,15 @@ function heroKpis(r, jump) {
       body: () => tech && tech.length ? tech.map((t) => { const d = el('div', 'hk-row'); d.append(el('span', null, '• ' + t)); return d; }) : [el('p', 'hk-n', 'تکنیکی ثبت نشده.')] },
     { k: 'nam', l: 'نام مشتری', v: m.name_usage_count, title: 'دفعاتی که کارشناس نام مشتری را گفته',
       body: () => { const rows = []; if (m.customer_name_used) rows.push(el('p', 'hk-n', 'نام شناسایی‌شده: «' + m.customer_name_used + '»')); if (nameT && nameT.length) { const d = el('div', 'hk-row'); d.append(el('span', null, 'زمان‌ها:')); const w = el('span', 'hk-tms'); nameT.slice(0, 12).forEach((t) => w.append(chip(t, mmss(t)))); d.append(w); rows.push(d); } else rows.push(el('p', 'hk-n', m.customer_name_used ? 'کارشناس نام مشتری را نگفته است.' : 'نام مشتری در گفتگو شناسایی نشد (یا «تحلیل مجدد» لازم است).')); return rows; } },
-  ].filter((d) => d.v != null || m.available);
+    ...(ad ? [{ k: 'adp', l: 'تطبیق با تیپ ' + ad.type, v: null, vtxt: fa.format(ad.ok) + '/' + fa.format(ad.total), title: 'رعایت بایدها و خط‌قرمزهای تیپ مشتری',
+      body: () => { const rows = []; if (ad.flow) rows.push(el('p', 'hk-n', 'مسیر مناسب: ' + ad.flow)); [['بایدها', ad.dos], ['خط قرمزها', ad.donts]].forEach(([h, arr]) => { if (!arr.length) return; rows.push(el('div', 'hk-h', h)); arr.forEach((x) => { const d = el('div', 'hk-row'); d.append(el('span', x.ok ? 'hk-ok' : 'hk-bad', x.ok ? '✓' : '✗'), el('b', null, x.item)); if (x.evidence) d.append(el('span', 'hk-n', x.evidence)); rows.push(d); }); }); return rows; } }] : []),
+  ].filter((d) => d.v != null || d.vtxt || m.available);
   if (!defs.length) return null;
   const wrap = el('div', 'hk-wrap'), g = el('div', 'hk-grid'), box = el('div', 'hk-box'); box.hidden = true;
   let cur = null;
   defs.forEach((d) => {
     const b = el('button', 'hk ' + d.k, null, { title: d.title || '', 'aria-expanded': 'false' });
-    b.append(el('b', null, d.v == null ? '—' : fa.format(d.v)), el('small', null, d.l));
+    b.append(el('b', null, d.vtxt || (d.v == null ? '—' : fa.format(d.v))), el('small', null, d.l));
     b.onclick = () => {
       if (cur === d.k) { cur = null; box.hidden = true; g.querySelectorAll('.hk').forEach((x) => { x.setAttribute('aria-expanded', 'false'); x.classList.remove('on'); }); return; }
       cur = d.k; box.replaceChildren(el('div', 'hk-h', d.l), ...d.body()); box.hidden = false;

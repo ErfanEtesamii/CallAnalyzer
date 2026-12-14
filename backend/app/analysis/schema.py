@@ -107,6 +107,9 @@ DISC_SCHEMA: dict = {"type": "object", "properties": {
     "type": {"type": ["string", "null"], "enum": ["D", "I", "S", "C", None]},
     "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "reasoning": {"type": "string"},
     "talk_coaching": {"type": "string"},
+    "adaptation": {"type": "object", "properties": {
+        "dos": {"type": "array", "items": {"type": "object", "properties": {"item": {"type": "string"}, "done": {"type": "boolean"}, "evidence": {"type": "string"}}}},
+        "donts": {"type": "array", "items": {"type": "object", "properties": {"item": {"type": "string"}, "violated": {"type": "boolean"}, "evidence": {"type": "string"}}}}}},
     "evidence": {"type": "array", "items": {"type": "object", "properties": {
         "timestamp": {"type": "string"}, "quote": {"type": "string"}}}}}}
 

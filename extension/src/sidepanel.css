@@ -1169,3 +1169,6 @@ button.hk:hover,button.hk.on{background:rgba(255,255,255,.14);border-color:rgba(
 .ts-scale{direction:ltr}.ts-scale i{position:absolute;top:-3px;width:3px;height:12px;border-radius:2px;background:#fff;margin-inline-start:-1px;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 .ts-warn{font-size:11.5px;color:#ffd180}
 .hk-cat{font-size:10.5px;opacity:.7;padding:0 6px;border-radius:99px;border:1px solid var(--hero-line)}
+
+.hk-grid{grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}
+.hk.adp b{color:#b39ddb}.hk-ok{color:#69f0ae;font-weight:800}.hk-bad{color:#ff8a80;font-weight:800}
