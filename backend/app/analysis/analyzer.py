@@ -198,6 +198,12 @@ class Analyzer:
         if model_obj is None:
             raise LLMError("llm_bad_output", f"خروجی مدل زبانی با قالب تحلیل جور نبود (فیلدها: {bad_fields}).")
         result = model_obj.model_dump(mode="json")
+        try:  # شمارش نام مشتری نیاز به نام استخراج‌شده توسط مدل دارد
+            nm = ((result.get("lead_info") or {}).get("contact_name") or "").strip()
+            if nm and seller_speaker and nm.lower() not in {"unknown", "null", "none"}:
+                metrics = compute_metrics(segs, seller_speaker, lex, nm.split()[0])
+        except Exception:
+            log.exception("name metric failed")
         return AnalysisOutput(self.finalize(result, plain_for_verify, metrics), usage_total, prompts.PROMPT_VERSION)
 
     def finalize(self, result: dict, transcript_text: str, metrics: dict | None = None) -> dict:

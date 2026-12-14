@@ -26,6 +26,7 @@
     result: {
       call_validity: { is_analyzable: true, call_type: 'cold_new' }, summary: 'تماس سرد با مدیر منابع انسانی؛ علاقه‌ی اولیه و درخواست کاتالوگ.',
       participants: { seller_speaker: 'S1', customer_speaker: 'S2' },
+      computed_metrics: { available: true, negative_word_count: 4, name_usage_count: 3 },
       overall: { score: 72, grade: 'B', rank_label: 'خوب', confidence: .82, headline: 'شروع حرفه‌ای و کشف نیاز خوب؛ اعتراض قیمت بدون پرسش عمیق رد شد.' },
       warnings: ['تفکیک گوینده‌ها با اطمینان متوسط انجام شده است.'],
       talk_share: { available: true, basis: 'seconds', customer_pct: 62.4, seller_pct: 37.6, disc_type: 'I', disc_name: 'اجتماعی', target_pct: 50, range: [40, 60], ratio: 1.25, verdict: 'above', disc_confidence: 0.7 },
@@ -47,7 +48,7 @@
         C('call_control_structure', 'کنترل و ساختار تماس', 7.5),
         C('product_market_knowledge', 'دانش محصول و بازار', 5.5),
       ],
-      seller_performance: { strengths: ['قدم بعدی دقیق و زمان‌دار گرفته شد', 'پرسش درباره‌ی تعداد و بودجه در زمان مناسب مطرح شد'], weaknesses: ['اعتراض قیمت بدون کاوش پذیرفته شد', 'ارزش محصول پیش از قیمت توضیح داده نشد'], compliance_flags: [{ type: 'تعهد بدون بررسی', severity: 'low', quote: 'همین امروز می‌فرستم' }] },
+      seller_performance: { techniques_used: ['سؤال باز', 'ساندویچ قیمت', 'بازتاب'], strengths: ['قدم بعدی دقیق و زمان‌دار گرفته شد', 'پرسش درباره‌ی تعداد و بودجه در زمان مناسب مطرح شد'], weaknesses: ['اعتراض قیمت بدون کاوش پذیرفته شد', 'ارزش محصول پیش از قیمت توضیح داده نشد'], compliance_flags: [{ type: 'تعهد بدون بررسی', severity: 'low', quote: 'همین امروز می‌فرستم' }] },
       coaching: { top_3_improvements: [{ criterion: 'needs_discovery', issue: 'فقط یک سؤال درباره‌ی مناسبت‌ها پرسیده شد.', evidence: '[00:52] «حالا من خیلی دوست دارم بدونم که شما چه مناسبت‌هایی بیشتر خرید می‌کنید؟»', action: 'پس از پاسخ منفی، دو سؤال کلیدی درباره‌ی مخاطب هدیه و تصمیم‌گیر بپرسید.', example: 'آقای محمدی، برای پرسنل هدیه می‌خواید یا مشتریان مهم؟' }, 'اعتراض قیمت را با پرسش «گران‌تر نسبت به چه؟» بشکافید.', 'پیش از قیمت، ۲ تمایز اصلی را بگویید (اصالت و چاپ نام).', 'پس از دریافت عدد تعداد، آن را بازگو کنید.'] },
       lead_info: { contact_name: 'آقای رضایی', contact_title: null, 'occasion(s)': ['عید', 'پایان سال'], budget_range: 'حدود ۲ میلیون برای هر نفر', volume: 'حدود ۲۰۰ نفر', previous_supplier: 'یک مجموعه‌ی دیگر (نامشخص)', timeline: null, main_challenges: 'کیفیت بسته‌بندی', decision_criteria: null, agreed_next_step: 'ارسال کاتالوگ و تماس فردا ساعت ۱۶', followup_datetime: null },
     },

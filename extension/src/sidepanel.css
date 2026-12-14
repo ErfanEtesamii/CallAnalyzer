@@ -1146,3 +1146,8 @@ html{scroll-padding-bottom:96px}
 .ts-h{font-weight:700;font-size:13px}.ts-s,.ts-d{opacity:.85}.ts-m{font-weight:600}.ts-r{opacity:.65;font-size:11px}
 .ts-badge{display:inline-block;padding:1px 8px;border-radius:99px;background:rgba(128,128,128,.2);font-weight:700;direction:ltr;margin-inline-end:4px}
 @media (prefers-reduced-motion:reduce){.ts-ring{transition:none}}
+
+.hk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:var(--s-3)}
+.hk{display:grid;gap:2px;justify-items:center;padding:8px 4px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid var(--hero-line)}
+.hk b{font-size:20px;line-height:1}.hk small{font-size:11px;opacity:.75}
+.hk.neg b{color:#ff8a80}.hk.tec b{color:#80cbc4}.hk.nam b{color:#ffd180}

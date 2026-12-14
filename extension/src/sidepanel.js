@@ -190,6 +190,20 @@ function talkShare(r) {
   return wrap;
 }
 
+function heroKpis(r) {
+  const m = r.computed_metrics || {}, sp = r.seller_performance || {};
+  const tech = Array.isArray(sp.techniques_used) ? sp.techniques_used : null;
+  const defs = [
+    ['کلمات منفی', m.negative_word_count, 'neg', 'کلمات منفی که کارشناس به کار برده'],
+    ['تکنیک فروش', tech ? tech.length : null, 'tec', tech ? tech.join('، ') : ''],
+    ['نام مشتری', m.name_usage_count, 'nam', 'دفعاتی که کارشناس نام مشتری را گفته'],
+  ].filter((d) => d[1] != null);
+  if (!defs.length) return null;
+  const g = el('div', 'hk-grid');
+  defs.forEach(([l, v, c, tip]) => { const b = el('div', 'hk ' + c, null, tip ? { title: tip } : {}); b.append(el('b', null, fa.format(v)), el('small', null, l)); g.append(b); });
+  return g;
+}
+
 function hero(a, r, jump) {
   const o = r.overall || {}; const s = el('section', 'hero');
   const nm = sellerName(a), ini = (nm.replace(/^داخلی\s*/, '').trim()[0] || '؟');
@@ -211,7 +225,7 @@ function hero(a, r, jump) {
   [['calendar', dateFa(a.call_datetime)], ['phone', a.dst_masked, 'ltr'], ['clock', a.real_duration ? mmss(a.real_duration) : '']].forEach(([i, t, c]) => { if (t) meta.append(withIcon(i, t, c)); });
   s.append(meta);
   if (a.transcript && a.transcript.segments.length) s.append(callStrip(a, r, jump));
-  { const ts = talkShare(r); if (ts) s.append(ts); }
+  { const ts = talkShare(r); if (ts) s.append(ts); const hk = heroKpis(r); if (hk) s.append(hk); }
   s.append(el('p', 'conf', 'اطمینان تحلیل: ' + fa.format(Math.round((o.confidence || 0) * 100)) + '٪' + (a.transcript && a.transcript.provider ? ' · موتور متن: ' + a.transcript.provider : '') + (a.cost_usd ? ' · هزینه ≈ ' + fa1.format(a.cost_usd * 100) + ' سنت' : '')));
   return s;
 }

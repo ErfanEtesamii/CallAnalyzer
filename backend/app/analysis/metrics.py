@@ -16,6 +16,12 @@ def _count(patterns: list[str], text: str) -> int:
     return sum(len(re.findall(re.escape(p), text)) for p in patterns)
 
 
+def _count_words(words: list[str], text: str) -> int:
+    toks = re.findall(r"[\w‌]+", text)
+    ws = {w for w in words}
+    return sum(1 for t in toks if t in ws) + sum(len(re.findall(re.escape(w), text)) for w in ws if " " in w or "‌" in w)
+
+
 def compute_metrics(segments: list[Segment], seller: str | None, lex: dict, customer_name: str | None = None) -> dict:
     segments = [s for s in segments if s.speaker not in SPECIAL]  # موسیقی/تلفن گویا گفتگوی انسانی نیست
     if not seller or not any(s.speaker for s in segments):
@@ -55,6 +61,7 @@ def compute_metrics(segments: list[Segment], seller: str | None, lex: dict, cust
         "longest_seller_monologue_seconds": round(longest, 1),
         "avg_response_latency_after_customer_question": round(sum(lat) / len(lat), 2) if lat else None,
         "speech_rate_wpm_seller": round(wpm) if wpm else None,
+        "negative_word_count": _count_words(lex.get("negative_words", []), seller_text),
         "hedging_word_count": _count(lex.get("hedging_words", []), seller_text),
         "invite_no_question_count": _count(lex.get("invite_no_patterns", []), seller_text),
         "name_usage_count": name_cnt,
