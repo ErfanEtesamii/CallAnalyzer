@@ -779,6 +779,14 @@ async function renderCompare() {
   const byS = {}; ((hist.data && hist.data.items) || []).filter((x) => x.overall_score != null).sort((x, y) => String(x.call_datetime).localeCompare(String(y.call_datetime))).forEach((x) => (byS[x.seller_ext] = byS[x.seller_ext] || []).push(x.overall_score));
   if (r.error) { v.append(errState('دریافت آمار ممکن نشد', r, renderCompare)); return; }
   if (!r.data.length) { v.append(empty('compare', 'هنوز داده‌ی کافی نیست', 'بعد از تحلیل چند تماس، رتبه‌بندی فروشنده‌ها اینجا می‌آید.')); return; }
+  const cmpTop = r.data.slice().sort((x, y) => y.avg_score - x.avg_score)[0], cmpCalls = r.data.reduce((m, x) => m + x.calls, 0);
+  const cmpAvg = cmpCalls ? r.data.reduce((m, x) => m + x.avg_score * x.calls, 0) / cmpCalls : null;
+  v.append(statBoard([
+    { key: 'sl', label: 'فروشنده', value: fa.format(r.data.length), n: r.data.length, icon: 'user', tone: 'teal' },
+    { key: 'cl', label: 'تماس تحلیل‌شده', value: fa.format(cmpCalls), n: cmpCalls, icon: 'analysis', tone: 'violet' },
+    { key: 'av', label: 'میانگین کل', value: cmpAvg == null ? '—' : fa.format(Math.round(cmpAvg)), n: cmpAvg, icon: 'trend', tone: 'amber' },
+    { key: 'bs', label: 'بهترین: ' + sellerName(cmpTop), value: fa.format(Math.round(cmpTop.avg_score)), n: cmpTop.avg_score, icon: 'check', tone: 'green' },
+  ]));
   await weeklyCard(v);
   v.append(secHead('compare', 'میانگین امتیاز فروشنده‌ها')); const l = el('div', 'list');
   r.data.forEach((s, i) => {
@@ -950,7 +958,6 @@ async function renderCalls() {
   row.append(fld('from', 'از', cpFrom), arr, fld('to', 'تا', cpTo), el('span', 'cp-badge', toFa(dayDiff(cpFrom, cpTo)) + ' روز'));
   const st2 = el('div', 'cp-state' + (busy ? ' busy' : '')); if (busy) st2.append(el('i', 'cp-dot')); st2.append(document.createTextNode(sub));
   row.title = `${jFull(cpFrom)} تا ${jFull(cpTo)}`; hero.append(row, st2); v.append(hero);
-  if (cpCal) v.append(cpCalendar(today));
   const pre = el('div', 'cp-presets');
   cpPresets(today).forEach(([t, f, e]) => { const b = el('button', 'fchip', t, { type: 'button', 'aria-pressed': String(cpFrom === f && cpTo === e) }); b.onclick = () => cpSetRange(f, e); pre.append(b); });
   v.append(pre);
@@ -975,14 +982,6 @@ async function renderCalls() {
   [...knownExts].filter((e) => e !== '—').sort((a, b) => (rangeExts[b] || 0) - (rangeExts[a] || 0) || Number(a) - Number(b)).forEach((e) => ech.append(mkE(e, nm(e).replace(/^داخلی\s*/, 'داخلی ') + (nm(e).includes(e) ? '' : ' · ' + e), rangeExts[e] || 0)));
   if (rangeExts['—']) ech.append(mkE('—', 'نامشخص', rangeExts['—']));
   v.append(ech);
-
-  /* آمار */
-  const G = r.groups;
-  v.append(statBoard([
-    { key: 'mobile', label: 'شماره‌ی شخصی', value: fa.format(G.mobile.length), n: G.mobile.length, icon: 'mobile', tone: 'teal' },
-    { key: 'landline', label: 'شماره‌ی ثابت', value: fa.format(G.landline.length), n: G.landline.length, icon: 'building', tone: 'amber' },
-    { key: 'other', label: 'سایر', value: fa.format(G.other.length), n: G.other.length, icon: 'phone', tone: 'violet' },
-  ], { active: cpKind, onPick: (k) => { cpKind = k; renderCalls(); } }));
 
   /* فهرست */
   const bar = el('div', 'cp-bar'); bar.hidden = true;
