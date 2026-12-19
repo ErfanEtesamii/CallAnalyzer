@@ -9,6 +9,19 @@
 .kw.done{background:linear-gradient(to left,#ffd166,#ff7a59);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
 .kw.cur{--p:0;background:linear-gradient(to left,#ffd166,#ff5f6d calc(var(--p)*100%),currentColor calc(var(--p)*100% + .01%));-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;font-weight:700}
 .b.kplay{box-shadow:0 0 0 2px #ffd166,0 4px 16px rgba(255,122,89,.25)}
+/* ظاهر تلگرامی: فروشنده راست با یک رنگ، مشتری چپ با رنگ دیگر؛ بدون برچسب نقش روی حباب */
+.bubbles .b{max-width:84%;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.bubbles .b.s{justify-self:start;background:linear-gradient(135deg,#2f9e8f,#1f7a8c);color:#fff;border:0;border-radius:18px;border-bottom-right-radius:5px}
+.bubbles .b.c{justify-self:end;background:color-mix(in srgb,#5b7cfa 18%,var(--surface,#fff));color:var(--text,#111);border:1px solid color-mix(in srgb,#5b7cfa 30%,transparent);border-radius:18px;border-bottom-left-radius:5px}
+.bubbles .b small{display:block;text-align:end;font-size:10.5px;opacity:.7;margin-bottom:1px}
+.bubbles .b.c .kw.done{background-image:linear-gradient(to left,#e8890c,#d9363e)}
+.bubbles .b.c .kw.cur{background-image:linear-gradient(to left,#e8890c,#d9363e calc(var(--p)*100%),currentColor calc(var(--p)*100% + .01%))}
+/* حلقه‌ی سهم صحبت در کارت هیرو: دو بخش؛ مشتری (رنگ وضعیت) و کارشناس (سبزآبی هم‌رنگ حباب فروشنده) */
+.ts-ring.two{background:conic-gradient(var(--col) calc(var(--p)*1%),#2f9e8f 0)!important}
+.ts-lg{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.ts-lg span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.ts-lg i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.ts-lg .cu i{background:var(--lgc,#5b7cfa)}.ts-lg .se i{background:#2f9e8f}
 @media (forced-colors:active){.kw.done,.kw.cur{background:none;-webkit-text-fill-color:currentColor;color:Highlight}}`;
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
 
@@ -118,8 +131,29 @@
     render();
   }
 
+  function stripRole(wrap) { // «۰:۰۵ مشتری» ← «۰:۰۵» (رنگ و سمت حباب نقش را نشان می‌دهد)
+    wrap.querySelectorAll('.bubbles > .b').forEach((b) => {
+      const sm = b.querySelector('small'); if (!sm || sm.dataset.r) return; sm.dataset.r = '1';
+      const t = sm.textContent, role = /فروشنده/.test(t) ? 'فروشنده' : /مشتری/.test(t) ? 'مشتری' : '';
+      if (role) { sm.textContent = t.replace(/\s*(فروشنده|مشتری)\s*/g, '').trim(); b.title = role; }
+    });
+  }
+
+  function twoTone() { // حلقه فقط مشتری را پر می‌کرد؛ حالا کارشناس هم دیده می‌شود (بخش دوم + راهنما با درصد هر دو)
+    document.querySelectorAll('.ts-wrap').forEach((w) => {
+      const ring = w.querySelector('.ts-ring'), line = w.querySelector('.ts-s'); if (!ring || !line || ring.dataset.two) return;
+      const m = toEn(line.textContent).match(/(\d+)\D+(\d+)/); if (!m) return;
+      ring.dataset.two = '1'; ring.classList.add('two');
+      const col = getComputedStyle(ring).getPropertyValue('--col').trim();
+      const mk = (cls, label, v) => { const sp = document.createElement('span'); sp.className = cls; const i = document.createElement('i'); if (col && cls === 'cu') i.style.background = col; sp.append(i, document.createTextNode(label + ' ' + String(v).replace(/\d/g, (d) => FA[d]) + '٪')); return sp; };
+      line.className = 'ts-s ts-lg'; line.replaceChildren(mk('cu', 'مشتری', m[1]), mk('se', 'کارشناس', m[2]));
+    });
+  }
+
   function scan() {
+    twoTone();
     document.querySelectorAll('.tr-wrap').forEach((wrap) => {
+      stripRole(wrap);
       const a = wrap.querySelector('audio'); if (a) attach(a, wrap);
     });
   }
