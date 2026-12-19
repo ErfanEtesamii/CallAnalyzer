@@ -84,12 +84,27 @@
       if (i !== ci || w !== cw) {
         if (i === ci && w === cw + 1) { setCls(s.words[w - 1], 'd'); setCls(s.words[w], 'c'); }
         else full(i, w);
-        if (i !== ci) {
-          if (performance.now() - lastUser > 3500) s.b.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
-        }
-        ci = i; cw = w;
+        ci = i; cw = w; follow();
       }
       s.words[w].style.setProperty('--p', p.toFixed(3));
+    }
+    /* دنبال‌کردن بسیار نرم: کلمه‌ی فعلی آرام‌آرام به حدود ۴۰٪ ارتفاع صفحه می‌رود (هموارسازی نمایی، بدون پرش) */
+    const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
+    const scroller = (el) => { for (let n = el.parentElement; n; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight + 2) return n; } return document.scrollingElement || document.documentElement; };
+    let fr = 0;
+    function follow() { if (!fr) fr = requestAnimationFrame(step); }
+    function step() {
+      fr = 0;
+      const sg = segs[ci]; if (!sg || performance.now() - lastUser < 3500) { if (sg) follow(); return; }
+      const el = (cw >= 0 && sg.words[cw]) || sg.b, r = el.getBoundingClientRect(), sc = scroller(el);
+      const top = sc === document.scrollingElement || sc === document.documentElement ? 0 : sc.getBoundingClientRect().top;
+      const h = sc === document.scrollingElement || sc === document.documentElement ? window.innerHeight : sc.clientHeight;
+      const d = (r.top + r.height / 2) - (top + h * 0.4);
+      if (Math.abs(d) < 28) { if (!audio.paused) follow(); return; } // ناحیه‌ی بی‌حرکت: لرزش نداشته باشد
+      const k = reduce ? 1 : 0.035;                                     // ضریب کوچک = بسیار آرام
+      const mv = Math.max(-3, Math.min(3, d * k));                      // سقف سرعت: حداکثر ۳ پیکسل در هر فریم
+      if (sc === document.scrollingElement || sc === document.documentElement) window.scrollBy(0, mv); else sc.scrollTop += mv;
+      follow();
     }
     let raf = 0;
     const loop = () => { render(); raf = audio.paused || audio.ended ? 0 : requestAnimationFrame(loop); };
